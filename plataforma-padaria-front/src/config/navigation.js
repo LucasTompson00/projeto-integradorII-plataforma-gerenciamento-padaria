@@ -13,8 +13,6 @@ export const navigationByArea = {
       label: "Meus pedidos",
       to: "/pedidos",
       icon: ClipboardList,
-      disabled: true,
-      disabledReason: "Página em desenvolvimento",
     },
     {
       label: "Meu perfil",

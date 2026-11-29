@@ -23,7 +23,6 @@ export default function AppLayout({ area = "cliente" }) {
   const pageTitle = pageTitles[pathname] || "Sistema de gerenciamento";
   const navigationItems = navigationByArea[area] || navigationByArea.cliente;
 
-  // Em tablets, iniciamos com a navegação compacta. Em desktop, ela começa expandida.
   useEffect(() => {
     const tabletQuery = window.matchMedia("(min-width: 761px) and (max-width: 1024px)");
     const updateForViewport = (event) => setSidebarCollapsed(event.matches);
