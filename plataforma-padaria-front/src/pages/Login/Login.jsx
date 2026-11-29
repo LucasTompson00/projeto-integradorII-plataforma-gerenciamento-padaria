@@ -2,9 +2,9 @@ import "./Login.css";
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { API_URL } from "../../../config";
+import iconGava from "../../assets/icons/icon_gava.png";
 
 function Login() {
-
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -16,40 +16,47 @@ function Login() {
     e.preventDefault();
     setErro("");
 
-    if(!email.trim() || !password.trim()) {
+    if (!email.trim() || !password.trim()) {
       setErro("Preencha todos os campos.");
-      return ;
+      return;
     }
 
     setLoading(true);
+
     try {
       const response = await fetch(API_URL, {
-        method: "GET",
-        headers: {"Content-Type" : "application/json"},
-        body: JSON.stringify({email: email, senha: password})
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          senha: password,
+        }),
       });
 
-      if(!response.ok) {
-        throw new Error("Não foi possível logar na conta.");
+      if (!response.ok) {
+        throw new Error("Não foi possível entrar na conta.");
       }
 
       navigate("/Home");
-
-    } catch(err) {
-      setErro("Erro ao logar. Tente novamente.");
+    } catch (err) {
+      console.error("Erro ao realizar login:", err);
+      setErro("Erro ao entrar. Verifique seus dados e tente novamente.");
     } finally {
       setLoading(false);
     }
-
   }
 
   return (
     <main className="login-page">
       <section className="login-brand">
         <div className="brand-content">
-          <h1>Panificadora</h1>
+          <div className="gava-icon">
+            <img src={iconGava} alt="Logo da Panificadora Gava" />
+          </div>
 
-          <span className="brand-symbol">GAVA</span>
+          <span className="brand-symbol"></span>
 
           <p>
             Gestão simples e eficiente para o dia a dia da sua padaria.
@@ -77,6 +84,7 @@ function Login() {
               placeholder="Digite seu e-mail"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              required
             />
           </div>
 
@@ -88,6 +96,7 @@ function Login() {
               placeholder="Digite sua senha"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              required
             />
           </div>
 
@@ -100,18 +109,25 @@ function Login() {
             <a href="#">Esqueci minha senha</a>
           </div>
 
-          <p className="erro-form">
-            {erro}
-          </p>
+          {erro && (
+            <p className="erro-form" role="alert">
+              {erro}
+            </p>
+          )}
 
-          <button type="submit" className="login-button" disable={loading}>
+          <button
+            type="submit"
+            className="login-button"
+            disabled={loading}
+          >
             {loading ? "Entrando..." : "Entrar"}
           </button>
         </form>
 
         <div className="login-footer">
           <p>
-            Ainda não possui uma conta? {" "} <Link to="/cadastro">Cadastrar-se</Link>
+            Ainda não possui uma conta?{" "}
+            <Link to="/cadastro">Cadastrar-se</Link>
           </p>
         </div>
       </section>

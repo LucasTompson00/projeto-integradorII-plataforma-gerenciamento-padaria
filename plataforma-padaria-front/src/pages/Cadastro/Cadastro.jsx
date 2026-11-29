@@ -1,10 +1,11 @@
+
 import "./Cadastro.css";
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { API_URL } from "../../../config";
+import iconGava from "../../assets/icons/icon_gava.png";
 
 function Cadastro() {
-
   const navigate = useNavigate();
 
   const [name, setName] = useState("");
@@ -14,39 +15,57 @@ function Cadastro() {
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e){
+  async function handleSubmit(e) {
     e.preventDefault();
-
     setErro("");
 
-    if(!name.trim() || !email.trim() || !password.trim() || !confirmPassword.trim()) {
+    // Verifica se todos os campos foram preenchidos
+    if (
+      !name.trim() ||
+      !email.trim() ||
+      !password ||
+      !confirmPassword
+    ) {
       setErro("Preencha todos os campos.");
-      return ;
+      return;
     }
-    if(password.length < 6) {
+
+    // Verifica o tamanho mínimo da senha
+    if (password.length < 6) {
       setErro("A senha deve ter pelo menos 6 caracteres.");
-      return ;
+      return;
     }
-    if(password !== confirmPassword) {
+
+    // Verifica se as senhas são iguais
+    if (password !== confirmPassword) {
       setErro("As senhas não coincidem.");
-      return ;
+      return;
     }
 
     setLoading(true);
-    try{
+
+    try {
       const response = await fetch(API_URL, {
         method: "POST",
-        headers: {"Content-Type" : "application/json"},
-        body: JSON.stringify({nome: name, email: email, senha: password})
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          nome: name.trim(),
+          email: email.trim(),
+          senha: password,
+        }),
       });
 
-      if(!response.ok) {
+      if (!response.ok) {
         throw new Error("Não foi possível criar a conta.");
       }
 
+      // Cadastro realizado: direciona para o login
       navigate("/login");
 
-    } catch(err) {
+    } catch (err) {
+      console.error("Erro ao cadastrar:", err);
       setErro("Erro ao cadastrar. Tente novamente.");
     } finally {
       setLoading(false);
@@ -57,9 +76,11 @@ function Cadastro() {
     <main className="register-page">
       <section className="register-brand">
         <div className="brand-content">
+          <div className="gava-icon">
+            <img src={iconGava} alt="Logo da Panificadora Gava" />
+          </div>
 
-          <h1>Panificadora</h1>
-          <span className="brand-symbol">GAVA</span>
+          <span className="brand-symbol"></span>
 
           <p>
             Crie sua conta e tenha acesso ao sistema de gestão da sua padaria.
@@ -87,6 +108,7 @@ function Cadastro() {
               placeholder="Digite seu nome"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              required
             />
           </div>
 
@@ -98,6 +120,7 @@ function Cadastro() {
               placeholder="Digite seu e-mail"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              required
             />
           </div>
 
@@ -109,6 +132,8 @@ function Cadastro() {
               placeholder="Digite sua senha"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              minLength={6}
+              required
             />
           </div>
 
@@ -120,14 +145,22 @@ function Cadastro() {
               placeholder="Digite sua senha novamente"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
+              minLength={6}
+              required
             />
           </div>
 
-          <p className="erro-form">
-            {erro}
-          </p>
+          {erro && (
+            <p className="erro-form" role="alert">
+              {erro}
+            </p>
+          )}
 
-          <button type="submit" className="register-button" disabled={loading}>
+          <button
+            type="submit"
+            className="register-button"
+            disabled={loading}
+          >
             {loading ? "Criando conta..." : "Criar conta"}
           </button>
         </form>
