@@ -1,4 +1,3 @@
-
 package com.padaria.plataforma_padaria_back.controller.config;
 
 import org.springframework.context.annotation.Bean;

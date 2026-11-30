@@ -1,38 +1,38 @@
 package com.padaria.plataforma_padaria_back.model;
 
-import com.padaria.plataforma_padaria_back.model.enums.destinatarioNotificacao;
+import com.padaria.plataforma_padaria_back.model.enums.DestinatarioNotificacao;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.OffsetDateTime;
-import jakarta.validation.constraints.*;
+import java.time.ZoneOffset;
 
-@Entity 
+@Entity
 @Table(name = "notificacao")
 public class Notificacao {
-    
-    @Id 
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pedido_id", nullable = false)
+    @JoinColumn(name = "pedido_id")
     private Pedido pedido;
 
-    @NotNull 
+    @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "destinatario", nullable = false)
-    private destinatarioNotificacao destinatario;
+    @Column(name = "destinatario", nullable = false, length = 10)
+    private DestinatarioNotificacao destinatario;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;
 
-    @NotBlank 
-    @Column(name = "mensagem", nullable = false)
+    @NotBlank
+    @Column(name = "mensagem", nullable = false, columnDefinition = "text")
     private String mensagem;
 
     @NotNull
-    @Column(name = "criada_em", nullable = false)
+    @Column(name = "criada_em", nullable = false, updatable = false)
     private OffsetDateTime criadaEm;
 
     @Column(name = "enviada_em")
@@ -41,34 +41,23 @@ public class Notificacao {
     @Column(name = "lida_em")
     private OffsetDateTime lidaEm;
 
-    @AssertTrue(message = "O cliente deve ser informado somente quando o destinatario for CLIENTE.")
-    public boolean isValidNotificacao() {
-        return (destinatario == destinatarioNotificacao.CLIENTE && cliente != null) ||
-        (destinatario == destinatarioNotificacao.CAIXA && cliente == null);
-    }
+    @PrePersist
+    protected void prePersist() { if (criadaEm == null) criadaEm = OffsetDateTime.now(ZoneOffset.UTC); }
 
     public Long getId() { return id; }
-    public void setId(long novoId) { id = novoId; }
-
+    public void setId(Long id) { this.id = id; }
     public Pedido getPedido() { return pedido; }
-    public void setPedido(Pedido novoPedido) { pedido = novoPedido; }
-
-    public destinatarioNotificacao getDestinatario() { return destinatario; }
-    public void setDestinatario(destinatarioNotificacao novoDestinatario) { destinatario = novoDestinatario; }
-
+    public void setPedido(Pedido pedido) { this.pedido = pedido; }
+    public DestinatarioNotificacao getDestinatario() { return destinatario; }
+    public void setDestinatario(DestinatarioNotificacao destinatario) { this.destinatario = destinatario; }
     public Cliente getCliente() { return cliente; }
-    public void setCliente(Cliente novoCliente) { cliente = novoCliente; }
-
+    public void setCliente(Cliente cliente) { this.cliente = cliente; }
     public String getMensagem() { return mensagem; }
-    public void setMensagem(String novaMensagem) { mensagem = novaMensagem; }
-
+    public void setMensagem(String mensagem) { this.mensagem = mensagem; }
     public OffsetDateTime getCriadaEm() { return criadaEm; }
-    public void setCriadaEm(OffsetDateTime novaCriadaEm) { criadaEm = novaCriadaEm; } 
-
+    public void setCriadaEm(OffsetDateTime criadaEm) { this.criadaEm = criadaEm; }
     public OffsetDateTime getEnviadaEm() { return enviadaEm; }
-    public void setEnviadaEm(OffsetDateTime novoEnviadaEm) { enviadaEm = novoEnviadaEm; }
-
-    public OffsetDateTime getLidaEm() { return lidaEm; } 
-    public void setLidaEm(OffsetDateTime novoLidaEm) { lidaEm = novoLidaEm; }
-
+    public void setEnviadaEm(OffsetDateTime enviadaEm) { this.enviadaEm = enviadaEm; }
+    public OffsetDateTime getLidaEm() { return lidaEm; }
+    public void setLidaEm(OffsetDateTime lidaEm) { this.lidaEm = lidaEm; }
 }

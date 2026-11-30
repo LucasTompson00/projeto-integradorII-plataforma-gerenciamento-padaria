@@ -1,52 +1,54 @@
 package com.padaria.plataforma_padaria_back.model;
 
-import com.padaria.plataforma_padaria_back.model.enums.statusPedido;
-import com.padaria.plataforma_padaria_back.model.enums.turnoEncomenda;
-import java.time.OffsetDateTime;
-import java.time.LocalDate;
+import com.padaria.plataforma_padaria_back.model.enums.StatusPedido;
+import com.padaria.plataforma_padaria_back.model.enums.TurnoEncomenda;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "pedido")
 public class Pedido {
-    
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotNull 
-    @ManyToOne 
+    @NotNull
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cliente_id", nullable = false)
     private Cliente cliente;
 
-    @NotNull
-    @Column(name = "criado_em")
+    @Column(name = "criado_em", nullable = false, updatable = false)
     private OffsetDateTime criadoEm;
 
     @NotNull
-    @Column(name = "retirada_em")
-    private OffsetDateTime retiradaEm;
+    @Column(name = "data_retirada", nullable = false)
+    private LocalDate dataRetirada;
 
-    @NotNull 
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "turno_retirada", nullable = false, length = 10)
+    private TurnoEncomenda turnoRetirada;
+
     @Column(name = "prazo_limite_retirada")
     private OffsetDateTime prazoLimiteRetirada;
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "turno_retira")
-    private turnoEncomenda turnoEncomenda;
-    
-    @NotNull 
-    @Column(name = "data_retirada")
-    private LocalDate dataRetirada;
-    
-    @NotNull
-    @Column(name = "status")
-    @Enumerated(EnumType.STRING)
-    private statusPedido status = statusPedido.PENDENTE;
+    @Column(name = "status", nullable = false, length = 16)
+    private StatusPedido status = StatusPedido.PENDENTE;
 
+    @Column(name = "observacao", columnDefinition = "text")
     private String observacao;
+
+    @NotNull
+    @Column(name = "valor_total", nullable = false, precision = 12, scale = 2)
+    private BigDecimal valorTotal = BigDecimal.ZERO;
 
     @Column(name = "recebido_em")
     private OffsetDateTime recebidoEm;
@@ -56,59 +58,62 @@ public class Pedido {
 
     @Column(name = "retirado_em")
     private OffsetDateTime retiradoEm;
-    
+
     @Column(name = "cancelado_em")
     private OffsetDateTime canceladoEm;
 
-    @AssertTrue(message = "A data de retirada tem que ser depois da data de criacao do pedido.")
-    public Boolean isRetiraValid() {
-        return retiradaEm == null || criadoEm == null || 
-        retiradaEm.isAfter(criadoEm);
+    @Column(name = "motivo_cancelamento", columnDefinition = "text")
+    private String motivoCancelamento;
+
+    @Column(name = "atualizado_em", nullable = false)
+    private OffsetDateTime atualizadoEm;
+
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ItemPedido> itens = new ArrayList<>();
+
+    @PrePersist
+    protected void prePersist() {
+        OffsetDateTime agora = OffsetDateTime.now(ZoneOffset.UTC);
+        if (criadoEm == null) criadoEm = agora;
+        atualizadoEm = agora;
+        if (status == null) status = StatusPedido.PENDENTE;
+        if (valorTotal == null) valorTotal = BigDecimal.ZERO;
     }
 
-    @AssertTrue(message = "O horario de retirada deve ser anterior ao horario limite para retirar.")
-    public Boolean isRetiradaValid() {
-        return prazoLimiteRetirada == null || retiradaEm == null ||
-        !prazoLimiteRetirada.isBefore(retiradaEm);
-    }
+    @PreUpdate
+    protected void preUpdate() { atualizadoEm = OffsetDateTime.now(ZoneOffset.UTC); }
 
     public Long getId() { return id; }
-    public void setId(Long novoId) { id = novoId; }
-
+    public void setId(Long id) { this.id = id; }
     public Cliente getCliente() { return cliente; }
-    public void setCliente(Cliente novoCliente) { cliente = novoCliente; }
-
+    public void setCliente(Cliente cliente) { this.cliente = cliente; }
     public OffsetDateTime getCriadoEm() { return criadoEm; }
-    public void setCriadoEm(OffsetDateTime novoCriadoEm) { criadoEm = novoCriadoEm; }
-
-    public OffsetDateTime getRetiradaEm() { return retiradaEm; }
-    public void setRetiradaEm(OffsetDateTime novaRetiradaEm) { retiradaEm = novaRetiradaEm; }
-
-    public OffsetDateTime getPrazoLimiteRetirada() { return prazoLimiteRetirada; }
-    public void setPrazoLimiteRetirada(OffsetDateTime novoPrazoLimiteRetirada) { prazoLimiteRetirada = novoPrazoLimiteRetirada; }
-
-    public  turnoEncomenda getTurnoEncomenda() { return turnoEncomenda; }
-    public void setTurnoEncomenda(turnoEncomenda novoTurnoEncomenda) { turnoEncomenda = novoTurnoEncomenda; }
-
+    public void setCriadoEm(OffsetDateTime criadoEm) { this.criadoEm = criadoEm; }
     public LocalDate getDataRetirada() { return dataRetirada; }
-    public void setDataRetirada(LocalDate novaDataRetirada) { dataRetirada = novaDataRetirada; }
-
-    public statusPedido getStatus() { return status; }
-    public void setStatusPedido(statusPedido novoStatus) { status = novoStatus; }
-
+    public void setDataRetirada(LocalDate dataRetirada) { this.dataRetirada = dataRetirada; }
+    public TurnoEncomenda getTurnoRetirada() { return turnoRetirada; }
+    public void setTurnoRetirada(TurnoEncomenda turnoRetirada) { this.turnoRetirada = turnoRetirada; }
+    public OffsetDateTime getPrazoLimiteRetirada() { return prazoLimiteRetirada; }
+    public void setPrazoLimiteRetirada(OffsetDateTime prazoLimiteRetirada) { this.prazoLimiteRetirada = prazoLimiteRetirada; }
+    public StatusPedido getStatus() { return status; }
+    public void setStatus(StatusPedido status) { this.status = status; }
     public String getObservacao() { return observacao; }
-    public void setObservacao(String novoObservacao) { observacao = novoObservacao; }
-
+    public void setObservacao(String observacao) { this.observacao = observacao; }
+    public BigDecimal getValorTotal() { return valorTotal; }
+    public void setValorTotal(BigDecimal valorTotal) { this.valorTotal = valorTotal; }
     public OffsetDateTime getRecebidoEm() { return recebidoEm; }
-    public void setRecebidoEm(OffsetDateTime novoRecebidoEm) { recebidoEm = novoRecebidoEm; }
-
+    public void setRecebidoEm(OffsetDateTime recebidoEm) { this.recebidoEm = recebidoEm; }
     public OffsetDateTime getConcluidoEm() { return concluidoEm; }
-    public void setConcluidoEm(OffsetDateTime novoConcluidoEm) { concluidoEm = novoConcluidoEm; }
-
+    public void setConcluidoEm(OffsetDateTime concluidoEm) { this.concluidoEm = concluidoEm; }
     public OffsetDateTime getRetiradoEm() { return retiradoEm; }
-    public void setRetiradoEm(OffsetDateTime novoRetiradoEm) { retiradoEm = novoRetiradoEm;  } 
-
+    public void setRetiradoEm(OffsetDateTime retiradoEm) { this.retiradoEm = retiradoEm; }
     public OffsetDateTime getCanceladoEm() { return canceladoEm; }
-    public void setCanceladoEm(OffsetDateTime novoCanceladoEm) { canceladoEm = novoCanceladoEm; }
-
+    public void setCanceladoEm(OffsetDateTime canceladoEm) { this.canceladoEm = canceladoEm; }
+    public String getMotivoCancelamento() { return motivoCancelamento; }
+    public void setMotivoCancelamento(String motivoCancelamento) { this.motivoCancelamento = motivoCancelamento; }
+    public OffsetDateTime getAtualizadoEm() { return atualizadoEm; }
+    public void setAtualizadoEm(OffsetDateTime atualizadoEm) { this.atualizadoEm = atualizadoEm; }
+    public List<ItemPedido> getItens() { return itens; }
+    public void setItens(List<ItemPedido> itens) { this.itens = itens; }
+    public void adicionarItem(ItemPedido item) { itens.add(item); item.setPedido(this); }
 }

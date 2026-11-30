@@ -1,18 +1,19 @@
 package com.padaria.plataforma_padaria_back.model;
 
-import com.padaria.plataforma_padaria_back.model.enums.turnoEncomenda;
-import java.time.LocalTime;
+import com.padaria.plataforma_padaria_back.model.enums.TurnoEncomenda;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "config_turno")
 public class ConfigTurno {
-    
-    @Id 
+    @Id
     @Enumerated(EnumType.STRING)
-    private turnoEncomenda turno;
-    
+    @Column(name = "turno", nullable = false, length = 10)
+    private TurnoEncomenda turno;
+
     @NotNull
     @Column(name = "hora_inicio", nullable = false)
     private LocalTime horaInicio;
@@ -21,27 +22,22 @@ public class ConfigTurno {
     @Column(name = "hora_fim", nullable = false)
     private LocalTime horaFim;
 
-    @NotNull 
+    @NotNull
+    @Min(1)
     @Column(name = "limite_encomendas", nullable = false)
-    @Min(value = 1, message = "O valor informado deve ser positivo.")
     private Integer limiteEncomendas;
 
-    @AssertTrue(message = "O horario de inicio deve ser anterior ao horario de fim.")
-    public Boolean isValidHorarios() {
-        if(horaInicio == null || horaFim == null) return false;
-        return horaInicio.isBefore(horaFim);
-    }
+    @Column(name = "ativo", nullable = false)
+    private Boolean ativo = true;
 
-    public turnoEncomenda getTurno() { return turno; }
-    public void setTurno(turnoEncomenda novoTurno) { turno = novoTurno;  }
-
+    public TurnoEncomenda getTurno() { return turno; }
+    public void setTurno(TurnoEncomenda turno) { this.turno = turno; }
     public LocalTime getHoraInicio() { return horaInicio; }
-    public void sethoraInicio(LocalTime novoHoraInicio) { horaInicio = novoHoraInicio; }
-
+    public void setHoraInicio(LocalTime horaInicio) { this.horaInicio = horaInicio; }
     public LocalTime getHoraFim() { return horaFim; }
-    public void setHoraFim(LocalTime novoHoraFim) { horaFim = novoHoraFim; }
-
+    public void setHoraFim(LocalTime horaFim) { this.horaFim = horaFim; }
     public Integer getLimiteEncomendas() { return limiteEncomendas; }
-    public void setLimiteEncomendas(Integer novoLimiteEncomendas) { limiteEncomendas = novoLimiteEncomendas; }
-
+    public void setLimiteEncomendas(Integer limiteEncomendas) { this.limiteEncomendas = limiteEncomendas; }
+    public Boolean getAtivo() { return ativo; }
+    public void setAtivo(Boolean ativo) { this.ativo = ativo; }
 }
