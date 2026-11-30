@@ -1,0 +1,20 @@
+# Secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies/build outputs
+**/node_modules/
+**/target/
+**/dist/
+**/.vite/
+
+# Local editor/system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

@@ -206,3 +206,5 @@
     transition: none;
   }
 }
+
+.app-sidebar__logout{width:100%;border:0;background:transparent;text-align:left;font:inherit;cursor:pointer;}

@@ -261,3 +261,4 @@
     flex-direction: column;
   }
 }
+.login-role-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0;padding:5px;background:#f4ede5;border-radius:11px}.login-role-switch button{border:0;border-radius:8px;background:transparent;color:#76563e;padding:10px;font-weight:700;cursor:pointer}.login-role-switch button.active{background:#fff;color:#764b2e;box-shadow:0 1px 5px #59402b22}
