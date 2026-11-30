@@ -6,7 +6,7 @@ import Perfil from "../pages/Perfil/Perfil";
 import Pedido from "../pages/Pedido/Pedido";
 import AppLayout from "../components/layout/AppLayout/AppLayout";
 import { useAuth } from "../auth/useAuth";
-import { AdminDashboard, AdminOrders, AdminProducts, AdminStock } from "../pages/Admin/AdminPages";
+import { AdminCategories, AdminDashboard, AdminOrders, AdminProducts, AdminStock } from "../pages/Admin/AdminPages";
 
 function ProtectedRoute({ role }) {
   const { isAuthenticated, user } = useAuth();
@@ -40,6 +40,7 @@ function AppRoutes() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/pedidos" element={<AdminOrders />} />
           <Route path="/admin/produtos" element={<AdminProducts />} />
+          <Route path="/admin/categorias" element={<AdminCategories />} />
           <Route path="/admin/estoque" element={<AdminStock />} />
         </Route>
       </Route>

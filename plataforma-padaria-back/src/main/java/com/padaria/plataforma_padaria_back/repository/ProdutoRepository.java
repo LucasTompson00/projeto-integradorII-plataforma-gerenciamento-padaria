@@ -14,6 +14,7 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     List<Produto> findAllByOrderByNomeAsc();
     List<Produto> findAllByCategoriaIdAndAtivoTrueOrderByNomeAsc(Long categoriaId);
     long countByAtivoTrue();
+    boolean existsByCategoriaIdAndAtivoTrue(Long categoriaId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Produto p where p.id = :id")
     Optional<Produto> buscarPorIdComBloqueio(@Param("id") Long id);

@@ -1,84 +1,395 @@
-import { useCallback,useEffect,useState } from "react";
-import { BarChart3,Package,ClipboardList,AlertTriangle,Plus,RefreshCw,Save,Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertTriangle, ArrowLeft, BarChart3, ClipboardList,
+  Edit2, Package, Plus, RefreshCw, Save, Search, Tags, ToggleLeft,
+  ToggleRight, X,
+} from "lucide-react";
 import { api } from "../../config/api";
 import "./AdminPages.css";
-const money=v=>Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-const toLocalDateTime=value=>{if(!value)return "";const date=new Date(value);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-function PageHeader({title,description,action}){return <header className="admin-page-header"><div><small>ÁREA ADMINISTRATIVA</small><h1>{title}</h1><p>{description}</p></div>{action}</header>;}
-function ErrorBox({error}){return error?<div className="admin-error">{error}</div>:null;}
-export function AdminDashboard(){const [data,setData]=useState(null);const [error,setError]=useState("");useEffect(()=>{api.get("/admin/dashboard").then(setData).catch(e=>setError(e.message));},[]);return <main className="admin-page"><PageHeader title="Visão geral" description="Resumo da operação da Panificadora Gava."/><ErrorBox error={error}/>{!data?<p>Carregando indicadores...</p>:<div className="admin-stats"><article><ClipboardList/><span>Pedidos pendentes</span><strong>{data.pedidosPendentes}</strong></article><article><Package/><span>Pedidos recebidos</span><strong>{data.pedidosRecebidos}</strong></article><article><BarChart3/><span>Produtos ativos</span><strong>{data.produtosAtivos}</strong></article><article><AlertTriangle/><span>Estoque baixo</span><strong>{data.produtosEstoqueBaixo}</strong></article><article className="wide"><span>Vendas concluídas hoje</span><strong>{money(data.vendasDoDia)}</strong></article></div>}</main>;}
-export function AdminOrders(){
- const [orders,setOrders]=useState([]);const [requests,setRequests]=useState([]);const [error,setError]=useState("");const [loading,setLoading]=useState(true);
- const load=useCallback(async()=>{setLoading(true);try{const [o,r]=await Promise.all([api.get("/admin/pedidos"),api.get("/admin/pedidos/solicitacoes")]);setOrders(o);setRequests(r);setError("");}catch(e){setError(e.message);}finally{setLoading(false);}},[]);
- useEffect(() => {
-   let cancelled = false;
-   Promise.all([api.get("/admin/pedidos"), api.get("/admin/pedidos/solicitacoes")])
-     .then(([ordersData, requestsData]) => {
-       if (cancelled) return;
-       setOrders(ordersData);
-       setRequests(requestsData);
-       setError("");
-     })
-     .catch((error) => { if (!cancelled) setError(error.message); })
-     .finally(() => { if (!cancelled) setLoading(false); });
-   return () => { cancelled = true; };
- }, []);
- async function changeStatus(id,status){try{await api.patch(`/admin/pedidos/${id}/status`,{status,observacao:null});await load();}catch(e){setError(e.message);}}
- async function answerRequest(id,status){const resposta=window.prompt(status==="APROVADA"?"Orientação/resposta para o cliente:":"Informe o motivo da recusa:")||"";try{await api.patch(`/admin/pedidos/solicitacoes/${id}`,{status,resposta});await load();}catch(e){setError(e.message);}}
- function action(p){if(p.status==="PENDENTE")return <><button onClick={()=>changeStatus(p.id,"RECEBIDO")}>Confirmar</button><button className="danger" onClick={()=>changeStatus(p.id,"CANCELADO")}>Cancelar</button></>;if(p.status==="RECEBIDO")return <button onClick={()=>changeStatus(p.id,"CONCLUIDO")}>Marcar pronto</button>;if(p.status==="CONCLUIDO")return <button onClick={()=>changeStatus(p.id,"RETIRADO")}>Registrar retirada</button>;return <span className="muted">Finalizado</span>;}
- return <main className="admin-page"><PageHeader title="Gerenciamento de pedidos" description="Receba, prepare e conclua as encomendas." action={<button className="admin-secondary" onClick={load}><RefreshCw size={16}/> Atualizar</button>}/><ErrorBox error={error}/>{loading?<p>Carregando pedidos...</p>:orders.length===0?<div className="admin-empty">Nenhum pedido recebido ainda.</div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Retirada</th><th>Itens</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>{orders.map(p=><tr key={p.id}><td>#{p.id}<small>{p.criadoEm?new Date(p.criadoEm).toLocaleString("pt-BR"):""}</small></td><td>{p.clienteNome}</td><td>{new Date(`${p.dataRetirada}T12:00:00`).toLocaleDateString("pt-BR")}<small>{p.turnoRetirada}</small></td><td>{p.itens?.length||0}</td><td>{money(p.valorTotal)}</td><td><span className={`admin-status ${p.status.toLowerCase()}`}>{p.status}</span></td><td><div className="admin-actions">{action(p)}</div></td></tr>)}</tbody></table></div>}
- <h2 className="admin-section-title">Solicitações dos clientes</h2>{requests.length===0?<div className="admin-empty">Nenhuma solicitação pendente.</div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Status</th><th>Ações</th></tr></thead><tbody>{requests.map(r=><tr key={r.id}><td>#{r.pedidoId}</td><td>{r.clienteNome}</td><td>{r.tipo}</td><td>{r.mensagem}</td><td>{r.status}</td><td>{r.status==="PENDENTE"?<div className="admin-actions"><button onClick={()=>answerRequest(r.id,"APROVADA")}>Aprovar</button><button className="danger" onClick={()=>answerRequest(r.id,"RECUSADA")}>Recusar</button></div>:<span className="muted">Respondida</span>}</td></tr>)}</tbody></table></div>}</main>;
+
+const money = (value) => Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const quantity = (value) => Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+const toLocalDateTime = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+function PageHeader({ title, description, action }) {
+  return <header className="admin-page-header"><div><small>ÁREA ADMINISTRATIVA</small><h1>{title}</h1><p>{description}</p></div>{action}</header>;
 }
-export function AdminProducts(){const [products,setProducts]=useState([]);const [categories,setCategories]=useState([]);const [error,setError]=useState("");const [editing,setEditing]=useState(null);const empty={nome:"",descricao:"",categoriaId:"",preco:"",precoPromocional:"",promocaoInicio:"",promocaoFim:"",estoqueInicial:"0",estoqueMinimo:"0",unidadeMedida:"UNIDADE",imagemUrl:"",ativo:true};const [form,setForm]=useState(empty);const [show,setShow]=useState(false);const load=useCallback(async()=>{try{const [p,c]=await Promise.all([api.get("/admin/produtos"),api.get("/admin/categorias")]);setProducts(p);setCategories(c);}catch(e){setError(e.message);}},[]);useEffect(() => {
-  let cancelled = false;
-  Promise.all([api.get("/admin/produtos"), api.get("/admin/categorias")])
-    .then(([productsData, categoriesData]) => {
-      if (cancelled) return;
-      setProducts(productsData);
-      setCategories(categoriesData);
-    })
-    .catch((error) => { if (!cancelled) setError(error.message); });
-  return () => { cancelled = true; };
- }, []);function start(p=null){
-  setEditing(p?.id||null);
-  setForm(p?{
-    nome:p.nome||"", descricao:p.descricao||"", categoriaId:p.categoriaId||"",
-    preco:String(p.preco??""), precoPromocional:p.precoPromocional??"",
-    promocaoInicio:toLocalDateTime(p.promocaoInicio),
-    promocaoFim:toLocalDateTime(p.promocaoFim),
-    estoqueInicial:"0", estoqueMinimo:String(p.estoqueMinimo??0),
-    unidadeMedida:p.unidadeMedida||"UNIDADE", imagemUrl:p.imagemUrl||"", ativo:p.ativo??true
-  }:{...empty});
-  setShow(true);
+function ErrorBox({ error }) { return error ? <div className="admin-error" role="alert">{error}</div> : null; }
+function EmptyState({ children }) { return <div className="admin-empty">{children}</div>; }
+
+export function AdminDashboard() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.get("/admin/dashboard")
+      .then((result) => { if (active) setData(result); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, []);
+  return <main className="admin-page">
+    <PageHeader title="Visão geral" description="Resumo da operação da Panificadora Gava." />
+    <ErrorBox error={error} />
+    {!data ? <p>Carregando indicadores...</p> : <div className="admin-stats">
+      <article><ClipboardList /><span>Pedidos pendentes</span><strong>{data.pedidosPendentes}</strong></article>
+      <article><Package /><span>Pedidos recebidos</span><strong>{data.pedidosRecebidos}</strong></article>
+      <article><BarChart3 /><span>Produtos ativos</span><strong>{data.produtosAtivos}</strong></article>
+      <article><AlertTriangle /><span>Estoque baixo</span><strong>{data.produtosEstoqueBaixo}</strong></article>
+      <article className="wide"><span>Vendas concluídas hoje</span><strong>{money(data.vendasDoDia)}</strong></article>
+    </div>}
+  </main>;
 }
-async function save(e){
-  e.preventDefault();setError("");
-  const body={
-    nome:form.nome.trim(), descricao:form.descricao||null,
-    categoriaId:form.categoriaId?Number(form.categoriaId):null,
-    preco:Number(form.preco), precoPromocional:form.precoPromocional!==""?Number(form.precoPromocional):null,
-    promocaoInicio:form.promocaoInicio?new Date(form.promocaoInicio).toISOString():null,
-    promocaoFim:form.promocaoFim?new Date(form.promocaoFim).toISOString():null,
-    estoqueInicial:editing?null:Number(form.estoqueInicial||0),
-    estoqueMinimo:Number(form.estoqueMinimo||0), unidadeMedida:form.unidadeMedida,
-    imagemUrl:form.imagemUrl||null, ativo:form.ativo
-  };
-  try{if(editing){await api.put(`/admin/produtos/${editing}`,body);}else{await api.post("/admin/produtos",body);}setShow(false);await load();}
-  catch(e){setError(e.message);}
-}async function remove(id){if(!confirm("Deseja desativar este produto?"))return;try{await api.delete(`/admin/produtos/${id}`);await load();}catch(e){setError(e.message);}}
- return <main className="admin-page"><PageHeader title="Produtos" description="Cadastre e mantenha os produtos do catálogo." action={<div className="admin-header-actions"><button className="admin-secondary" onClick={async()=>{const nome=window.prompt("Nome da nova categoria:");if(!nome?.trim())return;try{await api.post("/admin/categorias",{nome:nome.trim(),descricao:"",ativo:true});await load();}catch(e){setError(e.message);}}}>Nova categoria</button><button className="admin-primary" onClick={()=>start()}><Plus size={17}/> Novo produto</button></div>}/><ErrorBox error={error}/><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Status</th><th>Ações</th></tr></thead><tbody>{products.map(p=><tr key={p.id}><td>{p.nome}<small>{p.unidadeMedida}</small></td><td>{p.categoria||"—"}</td><td>{money(p.precoAtual)}</td><td>{p.estoqueAtual}</td><td>{p.status}</td><td><div className="admin-actions"><button onClick={()=>start(p)}>Editar</button><button className="danger" onClick={()=>remove(p.id)}><Trash2 size={14}/></button></div></td></tr>)}</tbody></table></div>
- {show&&<div className="admin-modal-backdrop"><form className="admin-modal" onSubmit={save}><div className="admin-modal-head"><h2>{editing?"Editar produto":"Novo produto"}</h2><button type="button" onClick={()=>setShow(false)}>×</button></div><div className="admin-form-grid"><label>Nome<input value={form.nome} onChange={e=>setForm(v=>({...v,nome:e.target.value}))} required maxLength={120}/></label><label>Categoria<select value={form.categoriaId} onChange={e=>setForm(v=>({...v,categoriaId:e.target.value}))}><option value="">Sem categoria</option>{categories.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select></label><label>Preço<input type="number" min="0" step="0.01" value={form.preco} onChange={e=>setForm(v=>({...v,preco:e.target.value}))} required/></label>{!editing&&<label>Estoque inicial<input type="number" min="0" step="0.001" value={form.estoqueInicial} onChange={e=>setForm(v=>({...v,estoqueInicial:e.target.value}))}/></label>}<label>Estoque mínimo<input type="number" min="0" step="0.001" value={form.estoqueMinimo} onChange={e=>setForm(v=>({...v,estoqueMinimo:e.target.value}))}/></label><label>Unidade<select value={form.unidadeMedida} onChange={e=>setForm(v=>({...v,unidadeMedida:e.target.value}))}><option>UNIDADE</option><option>KG</option><option>G</option><option>L</option><option>ML</option></select></label><label>Preço promocional<input type="number" min="0" step="0.01" value={form.precoPromocional} onChange={e=>setForm(v=>({...v,precoPromocional:e.target.value}))}/></label><label>Início promoção<input type="datetime-local" required={form.precoPromocional!==""} value={form.promocaoInicio} onChange={e=>setForm(v=>({...v,promocaoInicio:e.target.value}))}/></label><label>Fim promoção<input type="datetime-local" required={form.precoPromocional!==""} value={form.promocaoFim} onChange={e=>setForm(v=>({...v,promocaoFim:e.target.value}))}/></label><label>Imagem (URL)<input value={form.imagemUrl} onChange={e=>setForm(v=>({...v,imagemUrl:e.target.value}))}/></label></div><label className="admin-full-label">Descrição<textarea rows="3" value={form.descricao} onChange={e=>setForm(v=>({...v,descricao:e.target.value}))}/></label><button className="admin-primary" type="submit"><Save size={16}/> Salvar produto</button></form></div>}
- </main>;}
-export function AdminStock(){const [products,setProducts]=useState([]);const [movements,setMovements]=useState([]);const [error,setError]=useState("");const [form,setForm]=useState({produtoId:"",tipo:"ENTRADA",quantidade:"",observacao:""});const load=useCallback(async()=>{try{const [p,m]=await Promise.all([api.get("/admin/produtos"),api.get("/admin/estoque/movimentacoes")]);setProducts(p);setMovements(m);}catch(e){setError(e.message);}},[]);useEffect(() => {
-  let cancelled = false;
-  Promise.all([api.get("/admin/produtos"), api.get("/admin/estoque/movimentacoes")])
-    .then(([productsData, movementsData]) => {
-      if (cancelled) return;
-      setProducts(productsData);
-      setMovements(movementsData);
-    })
-    .catch((error) => { if (!cancelled) setError(error.message); });
-  return () => { cancelled = true; };
- }, []);async function save(e){e.preventDefault();setError("");try{await api.post(`/admin/produtos/${form.produtoId}/estoque`,{tipo:form.tipo,quantidade:Number(form.quantidade),observacao:form.observacao});setForm(v=>({...v,quantidade:"",observacao:""}));await load();}catch(e){setError(e.message);}}
- return <main className="admin-page"><PageHeader title="Estoque" description="Registre entradas, saídas e ajustes de estoque."/><ErrorBox error={error}/><section className="admin-form-card"><h2>Nova movimentação</h2><form className="admin-form-grid" onSubmit={save}><label>Produto<select value={form.produtoId} onChange={e=>setForm(v=>({...v,produtoId:e.target.value}))} required><option value="">Selecione</option>{products.map(p=><option key={p.id} value={p.id}>{p.nome} — saldo {p.estoqueAtual}</option>)}</select></label><label>Tipo<select value={form.tipo} onChange={e=>setForm(v=>({...v,tipo:e.target.value}))}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="AJUSTE">Ajustar saldo para</option></select></label><label>{form.tipo==="AJUSTE"?"Novo saldo":"Quantidade"}<input type="number" min="0.001" step="0.001" value={form.quantidade} onChange={e=>setForm(v=>({...v,quantidade:e.target.value}))} required/></label><label>Observação<input value={form.observacao} onChange={e=>setForm(v=>({...v,observacao:e.target.value}))}/></label><button className="admin-primary" disabled={!form.produtoId}>Registrar movimentação</button></form></section><h2 className="admin-section-title">Movimentações recentes</h2><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Saldo</th><th>Observação</th></tr></thead><tbody>{movements.map(m=><tr key={m.id}><td>{new Date(m.criadaEm).toLocaleString("pt-BR")}</td><td>{m.produto}</td><td>{m.tipo}</td><td>{m.quantidade}</td><td>{m.saldoAnterior} → {m.saldoPosterior}</td><td>{m.observacao||"—"}</td></tr>)}</tbody></table></div></main>;
+
+export function AdminOrders() {
+  const [orders, setOrders] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.get("/admin/pedidos"), api.get("/admin/pedidos/solicitacoes")])
+      .then(([ordersData, requestsData]) => {
+        if (!active) return;
+        setOrders(ordersData);
+        setRequests(requestsData);
+        setError("");
+      })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  async function changeStatus(id, status) {
+    setError("");
+    try {
+      await api.patch(`/admin/pedidos/${id}/status`, { status, observacao: null });
+      refresh();
+    } catch (err) { setError(err.message); }
+  }
+  async function answerRequest(id, status) {
+    const resposta = window.prompt(status === "APROVADA" ? "Orientação/resposta para o cliente:" : "Informe o motivo da recusa:");
+    if (resposta === null) return;
+    if (!resposta.trim()) { setError("Informe uma resposta para registrar a decisão."); return; }
+    setError("");
+    try {
+      await api.patch(`/admin/pedidos/solicitacoes/${id}`, { status, resposta: resposta.trim() });
+      refresh();
+    } catch (err) { setError(err.message); }
+  }
+  function action(order) {
+    if (order.status === "PENDENTE") return <><button onClick={() => changeStatus(order.id, "RECEBIDO")}>Confirmar</button><button className="danger" onClick={() => changeStatus(order.id, "CANCELADO")}>Cancelar</button></>;
+    if (order.status === "RECEBIDO") return <button onClick={() => changeStatus(order.id, "CONCLUIDO")}>Marcar pronto</button>;
+    if (order.status === "CONCLUIDO") return <button onClick={() => changeStatus(order.id, "RETIRADO")}>Registrar retirada</button>;
+    return <span className="muted">Finalizado</span>;
+  }
+  return <main className="admin-page">
+    <PageHeader title="Gerenciamento de pedidos" description="Receba, prepare e conclua as encomendas." action={<button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button>} />
+    <ErrorBox error={error} />
+    {loading ? <p>Carregando pedidos...</p> : orders.length === 0 ? <EmptyState>Nenhum pedido recebido ainda.</EmptyState> :
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Retirada</th><th>Itens</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>
+        {orders.map((order) => <tr key={order.id}><td>#{order.id}<small>{order.criadoEm ? new Date(order.criadoEm).toLocaleString("pt-BR") : ""}</small></td><td>{order.clienteNome}</td><td>{new Date(`${order.dataRetirada}T12:00:00`).toLocaleDateString("pt-BR")}<small>{order.turnoRetirada}</small></td><td>{order.itens?.length || 0}</td><td>{money(order.valorTotal)}</td><td><span className={`admin-status ${order.status.toLowerCase()}`}>{order.status}</span></td><td><div className="admin-actions">{action(order)}</div></td></tr>)}
+      </tbody></table></div>}
+    <h2 className="admin-section-title">Solicitações dos clientes</h2>
+    {requests.length === 0 ? <EmptyState>Nenhuma solicitação registrada.</EmptyState> :
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Status</th><th>Ações</th></tr></thead><tbody>
+        {requests.map((request) => <tr key={request.id}><td>#{request.pedidoId}</td><td>{request.clienteNome}</td><td>{request.tipo}</td><td>{request.mensagem}</td><td>{request.status}</td><td>{request.status === "PENDENTE" ? <div className="admin-actions"><button onClick={() => answerRequest(request.id, "APROVADA")}>Aprovar</button><button className="danger" onClick={() => answerRequest(request.id, "RECUSADA")}>Recusar</button></div> : <span className="muted">Respondida</span>}</td></tr>)}
+      </tbody></table></div>}
+  </main>;
+}
+
+const emptyProduct = {
+  nome: "", descricao: "", categoriaId: "", preco: "", precoPromocional: "",
+  promocaoInicio: "", promocaoFim: "", estoqueInicial: "0", estoqueMinimo: "0",
+  unidadeMedida: "UNIDADE", imagemUrl: "", ativo: true,
+};
+
+export function AdminProducts() {
+  const navigate = useNavigate();
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyProduct);
+  const [show, setShow] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("ATIVOS");
+
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.get("/admin/produtos"), api.get("/admin/categorias")])
+      .then(([productData, categoryData]) => {
+        if (!active) return;
+        setProducts(productData);
+        setCategories(categoryData);
+        setError("");
+      })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  const filteredProducts = useMemo(() => products.filter((product) => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    const matchesSearch = !term || [product.nome, product.descricao, product.categoria].some((value) => (value || "").toLocaleLowerCase("pt-BR").includes(term));
+    const lowStock = Number(product.estoqueAtual) <= Number(product.estoqueMinimo);
+    const matchesFilter = filter === "TODOS"
+      || (filter === "ATIVOS" && product.ativo)
+      || (filter === "INATIVOS" && !product.ativo)
+      || (filter === "ESTOQUE_BAIXO" && product.ativo && lowStock);
+    return matchesSearch && matchesFilter;
+  }), [products, search, filter]);
+
+  function start(product = null) {
+    setError("");
+    setEditing(product?.id ?? null);
+    setForm(product ? {
+      nome: product.nome || "", descricao: product.descricao || "", categoriaId: product.categoriaId ? String(product.categoriaId) : "",
+      preco: String(product.preco ?? ""), precoPromocional: product.precoPromocional == null ? "" : String(product.precoPromocional),
+      promocaoInicio: toLocalDateTime(product.promocaoInicio), promocaoFim: toLocalDateTime(product.promocaoFim),
+      estoqueInicial: "0", estoqueMinimo: String(product.estoqueMinimo ?? 0), unidadeMedida: product.unidadeMedida || "UNIDADE",
+      imagemUrl: product.imagemUrl || "", ativo: Boolean(product.ativo),
+    } : { ...emptyProduct });
+    setShow(true);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    if (form.precoPromocional !== "") {
+      if (!form.promocaoInicio || !form.promocaoFim) { setError("Informe o início e o fim da promoção."); return; }
+      if (new Date(form.promocaoFim) <= new Date(form.promocaoInicio)) { setError("O fim da promoção deve ser posterior ao início."); return; }
+      if (Number(form.precoPromocional) >= Number(form.preco)) { setError("O preço promocional precisa ser menor que o preço normal."); return; }
+    }
+    const body = {
+      nome: form.nome.trim(), descricao: form.descricao.trim() || null,
+      categoriaId: form.categoriaId ? Number(form.categoriaId) : null,
+      preco: Number(form.preco), precoPromocional: form.precoPromocional !== "" ? Number(form.precoPromocional) : null,
+      promocaoInicio: form.promocaoInicio ? new Date(form.promocaoInicio).toISOString() : null,
+      promocaoFim: form.promocaoFim ? new Date(form.promocaoFim).toISOString() : null,
+      estoqueInicial: editing ? null : Number(form.estoqueInicial || 0),
+      estoqueMinimo: Number(form.estoqueMinimo || 0), unidadeMedida: form.unidadeMedida,
+      imagemUrl: form.imagemUrl.trim() || null, ativo: form.ativo,
+    };
+    setSaving(true);
+    try {
+      if (editing) await api.put(`/admin/produtos/${editing}`, body);
+      else await api.post("/admin/produtos", body);
+      setShow(false);
+      refresh();
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  async function toggleProduct(product) {
+    const nextActive = !product.ativo;
+    const confirmation = nextActive
+      ? `Reativar o produto "${product.nome}"?`
+      : `Desativar o produto "${product.nome}"? Ele deixará de aparecer no catálogo.`;
+    if (!window.confirm(confirmation)) return;
+    const body = {
+      nome: product.nome, descricao: product.descricao, categoriaId: product.categoriaId,
+      preco: Number(product.preco), precoPromocional: product.precoPromocional,
+      promocaoInicio: product.promocaoInicio, promocaoFim: product.promocaoFim,
+      estoqueInicial: null, estoqueMinimo: Number(product.estoqueMinimo || 0),
+      unidadeMedida: product.unidadeMedida, imagemUrl: product.imagemUrl, ativo: nextActive,
+    };
+    setError("");
+    try {
+      if (nextActive) await api.put(`/admin/produtos/${product.id}`, body);
+      else await api.delete(`/admin/produtos/${product.id}`);
+      refresh();
+    } catch (err) { setError(err.message); }
+  }
+
+  return <main className="admin-page">
+    <PageHeader title="Produtos" description="Cadastre produtos, preços, promoções e disponibilidade." action={<div className="admin-header-actions"><button className="admin-secondary" onClick={() => navigate("/admin/categorias")}><Tags size={16} /> Categorias</button><button className="admin-primary" onClick={() => start()}><Plus size={17} /> Novo produto</button></div>} />
+    <ErrorBox error={error} />
+    <div className="admin-toolbar">
+      <label className="admin-search"><Search size={17} /><input aria-label="Buscar produto" placeholder="Buscar por nome, descrição ou categoria..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <label className="admin-filter">Exibir<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ATIVOS">Produtos ativos</option><option value="INATIVOS">Produtos inativos</option><option value="ESTOQUE_BAIXO">Estoque baixo</option><option value="TODOS">Todos</option></select></label>
+      <button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button>
+    </div>
+    {loading ? <p>Carregando produtos...</p> : filteredProducts.length === 0 ? <EmptyState>Nenhum produto corresponde aos filtros selecionados.</EmptyState> :
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Produto</th><th>Categoria</th><th>Preço atual</th><th>Estoque</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
+        {filteredProducts.map((product) => <tr key={product.id} className={!product.ativo ? "admin-row-inactive" : ""}>
+          <td><div className="admin-product-cell">{product.imagemUrl ? <img src={product.imagemUrl} alt="" loading="lazy" /> : <span className="admin-product-placeholder"><Package size={18} /></span>}<div>{product.nome}<small>{product.unidadeMedida}</small></div></div></td>
+          <td>{product.categoria || "Sem categoria"}</td><td>{money(product.precoAtual)}{product.precoPromocional != null && Number(product.precoAtual) < Number(product.preco) ? <small className="admin-old-price">De {money(product.preco)}</small> : null}</td>
+          <td>{quantity(product.estoqueAtual)} <small>Mínimo: {quantity(product.estoqueMinimo)}</small></td>
+          <td><span className={`admin-status ${product.ativo ? "active" : "inactive"}`}>{product.ativo ? product.status : "INATIVO"}</span></td>
+          <td><div className="admin-actions"><button onClick={() => start(product)}><Edit2 size={14} /> Editar</button><button className={product.ativo ? "danger" : "success"} onClick={() => toggleProduct(product)} title={product.ativo ? "Desativar produto" : "Reativar produto"}>{product.ativo ? <ToggleLeft size={15} /> : <ToggleRight size={15} />}{product.ativo ? "Desativar" : "Ativar"}</button></div></td>
+        </tr>)}
+      </tbody></table></div>}
+
+    {show && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShow(false); }}>
+      <form className="admin-modal" onSubmit={save}>
+        <div className="admin-modal-head"><div><small>{editing ? "ATUALIZAÇÃO DE CADASTRO" : "NOVO CADASTRO"}</small><h2>{editing ? "Editar produto" : "Novo produto"}</h2></div><button type="button" onClick={() => setShow(false)} aria-label="Fechar" disabled={saving}><X /></button></div>
+        <div className="admin-form-grid">
+          <label>Nome *<input value={form.nome} onChange={(event) => setForm((v) => ({ ...v, nome: event.target.value }))} required maxLength={120} /></label>
+          <label>Categoria<select value={form.categoriaId} onChange={(event) => setForm((v) => ({ ...v, categoriaId: event.target.value }))}><option value="">Sem categoria</option>{categories.filter((category) => category.ativo).map((category) => <option key={category.id} value={category.id}>{category.nome}</option>)}</select></label>
+          <label>Preço (R$) *<input type="number" min="0" step="0.01" value={form.preco} onChange={(event) => setForm((v) => ({ ...v, preco: event.target.value }))} required /></label>
+          {!editing && <label>Estoque inicial<input type="number" min="0" step="0.001" value={form.estoqueInicial} onChange={(event) => setForm((v) => ({ ...v, estoqueInicial: event.target.value }))} /></label>}
+          <label>Estoque mínimo<input type="number" min="0" step="0.001" value={form.estoqueMinimo} onChange={(event) => setForm((v) => ({ ...v, estoqueMinimo: event.target.value }))} /></label>
+          <label>Unidade de medida<select value={form.unidadeMedida} onChange={(event) => setForm((v) => ({ ...v, unidadeMedida: event.target.value }))}><option value="UNIDADE">Unidade</option><option value="KG">Quilograma (kg)</option><option value="G">Grama (g)</option><option value="L">Litro (L)</option><option value="ML">Mililitro (ml)</option></select></label>
+          <label>Preço promocional<input type="number" min="0" step="0.01" value={form.precoPromocional} onChange={(event) => setForm((v) => ({ ...v, precoPromocional: event.target.value, ...(event.target.value === "" ? { promocaoInicio: "", promocaoFim: "" } : {}) }))} /></label>
+          <label>Início da promoção<input type="datetime-local" value={form.promocaoInicio} onChange={(event) => setForm((v) => ({ ...v, promocaoInicio: event.target.value }))} required={form.precoPromocional !== ""} /></label>
+          <label>Fim da promoção<input type="datetime-local" min={form.promocaoInicio || undefined} value={form.promocaoFim} onChange={(event) => setForm((v) => ({ ...v, promocaoFim: event.target.value }))} required={form.precoPromocional !== ""} /></label>
+          <label>Imagem (URL HTTPS/HTTP)<input type="url" placeholder="https://..." value={form.imagemUrl} onChange={(event) => setForm((v) => ({ ...v, imagemUrl: event.target.value }))} /></label>
+        </div>
+        <label className="admin-full-label">Descrição<textarea rows="3" maxLength={2000} value={form.descricao} onChange={(event) => setForm((v) => ({ ...v, descricao: event.target.value }))} /></label>
+        {editing && <label className="admin-checkbox-label"><input type="checkbox" checked={form.ativo} onChange={(event) => setForm((v) => ({ ...v, ativo: event.target.checked }))} /> Produto ativo no catálogo</label>}
+        <div className="admin-modal-actions"><button className="admin-secondary" type="button" onClick={() => setShow(false)} disabled={saving}>Cancelar</button><button className="admin-primary" type="submit" disabled={saving}>{saving ? "Salvando..." : <><Save size={16} /> Salvar produto</>}</button></div>
+      </form>
+    </div>}
+  </main>;
+}
+
+export function AdminCategories() {
+  const navigate = useNavigate();
+  const [categories, setCategories] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [editing, setEditing] = useState(null);
+  const [show, setShow] = useState(false);
+  const [form, setForm] = useState({ nome: "", descricao: "", ativo: true });
+  const [filter, setFilter] = useState("ATIVAS");
+
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  useEffect(() => {
+    let active = true;
+    api.get("/admin/categorias")
+      .then((data) => { if (active) { setCategories(data); setError(""); } })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  const visibleCategories = useMemo(() => categories.filter((category) =>
+    filter === "TODAS" || (filter === "ATIVAS" && category.ativo) || (filter === "INATIVAS" && !category.ativo)), [categories, filter]);
+
+  function start(category = null) {
+    setError("");
+    setEditing(category?.id ?? null);
+    setForm(category ? { nome: category.nome, descricao: category.descricao || "", ativo: Boolean(category.ativo) } : { nome: "", descricao: "", ativo: true });
+    setShow(true);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const body = { nome: form.nome.trim(), descricao: form.descricao.trim() || null, ativo: form.ativo };
+      if (editing) await api.put(`/admin/categorias/${editing}`, body);
+      else await api.post("/admin/categorias", body);
+      setShow(false);
+      refresh();
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  async function toggleCategory(category) {
+    const nextActive = !category.ativo;
+    if (!window.confirm(`${nextActive ? "Reativar" : "Desativar"} a categoria "${category.nome}"?`)) return;
+    setError("");
+    try {
+      if (nextActive) {
+        await api.put(`/admin/categorias/${category.id}`, { nome: category.nome, descricao: category.descricao, ativo: true });
+      } else {
+        await api.delete(`/admin/categorias/${category.id}`);
+      }
+      refresh();
+    } catch (err) { setError(err.message); }
+  }
+
+  return <main className="admin-page">
+    <PageHeader title="Categorias" description="Organize os produtos em grupos para facilitar a consulta no catálogo." action={<div className="admin-header-actions"><button className="admin-secondary" onClick={() => navigate("/admin/produtos")}><ArrowLeft size={16} /> Voltar aos produtos</button><button className="admin-primary" onClick={() => start()}><Plus size={17} /> Nova categoria</button></div>} />
+    <ErrorBox error={error} />
+    <div className="admin-toolbar"><label className="admin-filter">Exibir<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ATIVAS">Categorias ativas</option><option value="INATIVAS">Categorias inativas</option><option value="TODAS">Todas</option></select></label><button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button></div>
+    {loading ? <p>Carregando categorias...</p> : visibleCategories.length === 0 ? <EmptyState>Nenhuma categoria encontrada.</EmptyState> :
+      <div className="admin-category-grid">{visibleCategories.map((category) => <article className="admin-category-card" key={category.id}>
+        <div className="admin-category-icon"><Tags size={21} /></div><div className="admin-category-copy"><h2>{category.nome}</h2><p>{category.descricao || "Sem descrição"}</p><span className={`admin-status ${category.ativo ? "active" : "inactive"}`}>{category.ativo ? "ATIVA" : "INATIVA"}</span></div>
+        <div className="admin-actions"><button onClick={() => start(category)}><Edit2 size={14} /> Editar</button><button className={category.ativo ? "danger" : "success"} onClick={() => toggleCategory(category)}>{category.ativo ? <ToggleLeft size={15} /> : <ToggleRight size={15} />}{category.ativo ? "Desativar" : "Ativar"}</button></div>
+      </article>)}</div>}
+    {show && <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShow(false); }}><form className="admin-modal admin-modal-compact" onSubmit={save}>
+      <div className="admin-modal-head"><div><small>ORGANIZAÇÃO DO CATÁLOGO</small><h2>{editing ? "Editar categoria" : "Nova categoria"}</h2></div><button type="button" onClick={() => setShow(false)} aria-label="Fechar" disabled={saving}><X /></button></div>
+      <label className="admin-full-label">Nome *<input value={form.nome} onChange={(event) => setForm((value) => ({ ...value, nome: event.target.value }))} required maxLength={80} /></label>
+      <label className="admin-full-label">Descrição<textarea rows="3" maxLength={1000} value={form.descricao} onChange={(event) => setForm((value) => ({ ...value, descricao: event.target.value }))} /></label>
+      <label className="admin-checkbox-label"><input type="checkbox" checked={form.ativo} onChange={(event) => setForm((value) => ({ ...value, ativo: event.target.checked }))} /> Categoria ativa</label>
+      <div className="admin-modal-actions"><button className="admin-secondary" type="button" onClick={() => setShow(false)} disabled={saving}>Cancelar</button><button className="admin-primary" type="submit" disabled={saving}>{saving ? "Salvando..." : <><Save size={16} /> Salvar categoria</>}</button></div>
+    </form></div>}
+  </main>;
+}
+
+export function AdminStock() {
+  const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [form, setForm] = useState({ produtoId: "", tipo: "ENTRADA", quantidade: "", observacao: "" });
+  const refresh = useCallback(() => setReload((value) => value + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.get("/admin/produtos"), api.get("/admin/estoque/movimentacoes")])
+      .then(([productData, movementData]) => {
+        if (!active) return;
+        setProducts(productData);
+        setMovements(movementData);
+        setError("");
+      })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      await api.post(`/admin/produtos/${form.produtoId}/estoque`, {
+        tipo: form.tipo, quantidade: Number(form.quantidade), observacao: form.observacao.trim() || null,
+      });
+      setForm((value) => ({ ...value, quantidade: "", observacao: "" }));
+      refresh();
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  const selectedProduct = products.find((product) => String(product.id) === form.produtoId);
+  const lowStockCount = products.filter((product) => product.ativo && Number(product.estoqueAtual) <= Number(product.estoqueMinimo)).length;
+  return <main className="admin-page">
+    <PageHeader title="Estoque" description="Registre entradas, saídas e ajustes. Todas as movimentações ficam no histórico." action={<button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button>} />
+    <ErrorBox error={error} />
+    <div className="admin-stock-summary"><article><Package size={19} /><span>Produtos cadastrados</span><strong>{products.filter((product) => product.ativo).length}</strong></article><article><AlertTriangle size={19} /><span>Produtos no mínimo ou abaixo</span><strong>{lowStockCount}</strong></article><article><ClipboardList size={19} /><span>Movimentações recentes</span><strong>{movements.length}</strong></article></div>
+    <section className="admin-form-card"><h2>Nova movimentação</h2><form className="admin-form-grid" onSubmit={save}>
+      <label>Produto<select value={form.produtoId} onChange={(event) => setForm((value) => ({ ...value, produtoId: event.target.value }))} required><option value="">Selecione um produto</option>{products.filter((product) => product.ativo).map((product) => <option key={product.id} value={product.id}>{product.nome} — saldo {quantity(product.estoqueAtual)} {product.unidadeMedida}</option>)}</select></label>
+      <label>Tipo de movimentação<select value={form.tipo} onChange={(event) => setForm((value) => ({ ...value, tipo: event.target.value, quantidade: "" }))}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="AJUSTE">Ajuste para um novo saldo</option></select></label>
+      <label>{form.tipo === "AJUSTE" ? "Novo saldo" : "Quantidade"}<input type="number" min={form.tipo === "AJUSTE" ? "0" : "0.001"} step="0.001" value={form.quantidade} onChange={(event) => setForm((value) => ({ ...value, quantidade: event.target.value }))} required /></label>
+      <label>Observação<input maxLength={500} value={form.observacao} onChange={(event) => setForm((value) => ({ ...value, observacao: event.target.value }))} placeholder="Ex.: reposição da produção" /></label>
+      <button className="admin-primary" type="submit" disabled={saving || !form.produtoId || form.quantidade === ""}>{saving ? "Registrando..." : <><Save size={16} /> Registrar movimentação</>}</button>
+    </form>
+    {selectedProduct && <p className="admin-stock-hint">Saldo atual de <strong>{selectedProduct.nome}</strong>: {quantity(selectedProduct.estoqueAtual)} {selectedProduct.unidadeMedida}. {form.tipo === "AJUSTE" ? "Informe o saldo final desejado." : "A operação será validada no servidor para impedir estoque negativo."}</p>}</section>
+    <h2 className="admin-section-title">Movimentações recentes</h2>
+    {loading ? <p>Carregando histórico...</p> : movements.length === 0 ? <EmptyState>Nenhuma movimentação registrada. Cadastre um produto com estoque inicial ou registre uma entrada.</EmptyState> :
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Saldo anterior</th><th>Saldo posterior</th><th>Observação</th></tr></thead><tbody>
+        {movements.map((movement) => <tr key={movement.id}><td>{new Date(movement.criadaEm).toLocaleString("pt-BR")}</td><td>{movement.produto}</td><td><span className={`admin-status ${movement.tipo.toLowerCase()}`}>{movement.tipo}</span></td><td>{quantity(movement.quantidade)}</td><td>{quantity(movement.saldoAnterior)}</td><td>{quantity(movement.saldoPosterior)}</td><td>{movement.observacao || "—"}</td></tr>)}
+      </tbody></table></div>}
+  </main>;
 }
