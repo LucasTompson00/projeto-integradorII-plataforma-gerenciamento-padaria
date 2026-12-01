@@ -27,6 +27,10 @@ public class Funcionario {
     @Column(name = "senha_hash", nullable = false, length = 255)
     private String senhaHash;
 
+    @Size(max = 30)
+    @Column(name = "telefone", length = 30)
+    private String telefone;
+
     @Column(name = "ativo", nullable = false)
     private Boolean ativo = true;
 
@@ -55,6 +59,8 @@ public class Funcionario {
     public void setUsuario(String usuario) { this.usuario = usuario; }
     public String getSenhaHash() { return senhaHash; }
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
+    public String getTelefone() { return telefone; }
+    public void setTelefone(String telefone) { this.telefone = telefone; }
     public Boolean getAtivo() { return ativo; }
     public void setAtivo(Boolean ativo) { this.ativo = ativo; }
     public OffsetDateTime getCriadoEm() { return criadoEm; }

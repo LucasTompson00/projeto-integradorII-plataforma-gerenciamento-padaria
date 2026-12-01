@@ -7,8 +7,9 @@ import java.util.List;
 
 public record PedidoResponse(
     Long id, Long clienteId, String clienteNome, OffsetDateTime criadoEm,
-    LocalDate dataRetirada, String turnoRetirada, String status,
+    LocalDate dataRetirada, String turnoRetirada, OffsetDateTime prazoLimiteRetirada, String status,
     String observacao, BigDecimal valorTotal, String motivoCancelamento,
+    OffsetDateTime expiradoEm, String motivoExpiracao,
     List<ItemResponse> itens,
     List<HistoricoPedidoResponse> historico,
     List<SolicitacaoPedidoResponse> solicitacoes

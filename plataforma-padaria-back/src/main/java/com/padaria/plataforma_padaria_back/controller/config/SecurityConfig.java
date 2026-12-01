@@ -48,6 +48,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/produtos/**", "/api/categorias/**", "/api/turnos/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("FUNCIONARIO")
                 .requestMatchers("/api/clientes/**").hasRole("CLIENTE")
+                .requestMatchers("/api/funcionarios/**").hasRole("FUNCIONARIO")
                 .requestMatchers("/api/pedidos/**").hasRole("CLIENTE")
                 .anyRequest().authenticated()
             )

@@ -26,6 +26,9 @@ export default function Pedido() {
   const [solicitacao, setSolicitacao] = useState(null);
   const [tipo, setTipo] = useState("CANCELAMENTO");
   const [mensagem, setMensagem] = useState("");
+  const [produtos, setProdutos] = useState([]);
+  const [produtosLoading, setProdutosLoading] = useState(false);
+  const [itensSolicitados, setItensSolicitados] = useState([]);
   const [sending, setSending] = useState(false);
   const [reload, setReload] = useState(0);
   const location = useLocation();
@@ -39,6 +42,16 @@ export default function Pedido() {
     return () => { active = false; };
   }, [reload]);
 
+  useEffect(() => {
+    if (!solicitacao || tipo !== "ALTERACAO") return undefined;
+    let active = true;
+    api.get("/produtos")
+      .then((data) => { if (active) setProdutos(data); })
+      .catch((error) => { if (active) setErro(error.message); })
+      .finally(() => { if (active) setProdutosLoading(false); });
+    return () => { active = false; };
+  }, [solicitacao, tipo]);
+
   const filtered = useMemo(() => pedidos.filter((pedido) =>
     filter === "TODOS"
     || (filter === "ANDAMENTO" && ["PENDENTE", "RECEBIDO"].includes(pedido.status))
@@ -51,9 +64,17 @@ export default function Pedido() {
     setSending(true);
     setErro("");
     try {
-      await api.post(`/pedidos/${solicitacao.id}/solicitacoes`, { tipo, mensagem: mensagem.trim() });
+      const itens = tipo === "ALTERACAO"
+        ? itensSolicitados.map((item) => ({ produtoId: Number(item.produtoId), quantidade: Number(item.quantidade) }))
+        : undefined;
+      if (tipo === "ALTERACAO" && (!itens.length || itens.some((item) => !item.produtoId || !Number.isFinite(item.quantidade) || item.quantidade <= 0))) {
+        setErro("Informe todos os produtos e quantidades desejadas para o pedido alterado.");
+        return;
+      }
+      await api.post(`/pedidos/${solicitacao.id}/solicitacoes`, { tipo, mensagem: mensagem.trim(), itens });
       setSolicitacao(null);
       setMensagem("");
+      setItensSolicitados([]);
       setReload((value) => value + 1);
     } catch (error) { setErro(error.message); }
     finally { setSending(false); }
@@ -75,6 +96,7 @@ export default function Pedido() {
             <span className={`order-status status-${pedido.status.toLowerCase()}`}>{pedido.status}</span></div>
           <div className="order-meta"><span>Realizado em {formatDate(pedido.criadoEm)}</span>
             <span>Retirada: {new Date(`${pedido.dataRetirada}T12:00:00`).toLocaleDateString("pt-BR")} · {pedido.turnoRetirada}</span>
+            {pedido.prazoLimiteRetirada && <span>Prazo até {formatDate(pedido.prazoLimiteRetirada)}</span>}
             <strong>{money(pedido.valorTotal)}</strong></div>
           {pedido.observacao && <p className="order-customer-note"><b>Observação enviada:</b> {pedido.observacao}</p>}
           <button className="order-details-toggle" onClick={() => setExpanded(expanded === pedido.id ? null : pedido.id)}>{expanded === pedido.id ? "Ocultar detalhes" : "Ver itens e andamento"}</button>
@@ -89,20 +111,40 @@ export default function Pedido() {
             </li>)}</ol>}
             {pedido.solicitacoes?.length > 0 && <><h4>Solicitações</h4><div className="order-requests">{pedido.solicitacoes.map((request) => <div className="order-request-entry" key={request.id}>
               <div><b>{request.tipo === "CANCELAMENTO" ? "Cancelamento" : "Alteração"}</b><span className={`request-state request-${request.status.toLowerCase()}`}>{requestLabel[request.status] || request.status}</span></div>
-              <p>{request.mensagem}</p>{request.resposta && <small>Resposta da padaria: {request.resposta}</small>}
+              <p>{request.mensagem}</p>
+              {request.itens?.length > 0 && <ul className="order-request-items">{request.itens.map((item) => <li key={item.produtoId}>{Number(item.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} × {item.nomeProduto}</li>)}</ul>}
+              {request.resposta && <small>Resposta da padaria: {request.resposta}</small>}
             </div>)}</div></>}
           </div>}
           {pedido.motivoCancelamento && <p className="order-cancel-reason">Motivo do cancelamento: {pedido.motivoCancelamento}</p>}
-          {["PENDENTE", "RECEBIDO"].includes(pedido.status) && <button className="order-request" onClick={() => { setSolicitacao(pedido); setTipo("CANCELAMENTO"); setMensagem(""); }}>Solicitar alteração ou cancelamento</button>}
+          {pedido.motivoExpiracao && <p className="order-cancel-reason">Expiração: {pedido.motivoExpiracao}</p>}
+          {["PENDENTE", "RECEBIDO"].includes(pedido.status) && <button className="order-request" onClick={() => { setSolicitacao(pedido); setTipo("CANCELAMENTO"); setMensagem(""); setItensSolicitados(pedido.itens?.map((item) => ({ produtoId: String(item.produtoId), quantidade: String(item.quantidade), nomeProduto: item.nomeProduto })) || []); }}>Solicitar alteração ou cancelamento</button>}
         </article>)}</div>}
 
     {solicitacao && <div className="orders-modal-backdrop"><form className="orders-modal" onSubmit={sendRequest}>
       <button type="button" className="orders-modal-close" onClick={() => setSolicitacao(null)} aria-label="Fechar"><X /></button>
       <h2>Solicitação do pedido #{solicitacao.id}</h2>
-      <label>Tipo<select value={tipo} onChange={(event) => setTipo(event.target.value)}><option value="CANCELAMENTO">Cancelamento</option><option value="ALTERACAO">Alteração</option></select></label>
-      <label>Explique sua solicitação<textarea value={mensagem} onChange={(event) => setMensagem(event.target.value)} rows="4" maxLength="2000" required placeholder="Descreva o que deseja alterar ou por que precisa cancelar." /></label>
-      {tipo === "ALTERACAO" && <p className="order-muted">A solicitação será analisada pela padaria. Se aprovada, a equipe combinará os detalhes da alteração com você antes de preparar o pedido.</p>}
-      <button disabled={sending || !mensagem.trim()}>{sending ? "Enviando..." : "Enviar solicitação"}</button>
+      <label>Tipo<select value={tipo} onChange={(event) => { const next = event.target.value; setTipo(next); if (next === "ALTERACAO") setProdutosLoading(true); }}><option value="CANCELAMENTO">Cancelamento</option><option value="ALTERACAO">Alteração de itens</option></select></label>
+      {tipo === "ALTERACAO" && <section className="order-change-items">
+        <div className="order-change-heading"><h3>Como deseja que o pedido fique?</h3><button type="button" onClick={() => setItensSolicitados((current) => [...current, { produtoId: "", quantidade: "1", nomeProduto: "" }])}>Adicionar produto</button></div>
+        <p className="order-muted">Informe a lista completa desejada. A padaria validará estoque e valores antes de aprovar.</p>
+        {produtosLoading ? <p className="order-muted">Carregando catálogo...</p> : itensSolicitados.length === 0 ? <p className="order-muted">Adicione ao menos um produto.</p> : itensSolicitados.map((item, index) => {
+          const produto = produtos.find((p) => String(p.id) === String(item.produtoId));
+          const unidade = produto?.unidadeMedida || "UNIDADE";
+          return <div className="order-change-row" key={`${item.produtoId || "novo"}-${index}`}>
+            <select aria-label={`Produto ${index + 1}`} value={item.produtoId} onChange={(event) => { const selected = produtos.find((p) => String(p.id) === event.target.value); setItensSolicitados((current) => current.map((entry, i) => i === index ? { ...entry, produtoId: event.target.value, nomeProduto: selected?.nome || entry.nomeProduto } : entry)); }} required>
+              <option value="">Selecione um produto</option>
+              {item.produtoId && !produtos.some((p) => String(p.id) === String(item.produtoId)) && <option value={item.produtoId}>{item.nomeProduto || "Produto atual"}</option>}
+              {produtos.map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.unidadeMedida})</option>)}
+            </select>
+            <input aria-label={`Quantidade ${index + 1}`} type="number" min="0.001" step={unidade === "UNIDADE" ? "1" : "0.001"} value={item.quantidade} onChange={(event) => setItensSolicitados((current) => current.map((entry, i) => i === index ? { ...entry, quantidade: event.target.value } : entry))} required />
+            <button type="button" className="order-change-remove" onClick={() => setItensSolicitados((current) => current.filter((_, i) => i !== index))} aria-label="Remover produto">Remover</button>
+          </div>;
+        })}
+      </section>}
+      <label>Explique sua solicitação<textarea value={mensagem} onChange={(event) => setMensagem(event.target.value)} rows="4" maxLength="2000" required placeholder={tipo === "ALTERACAO" ? "Explique o que precisa mudar no pedido." : "Explique por que precisa cancelar."} /></label>
+      {tipo === "ALTERACAO" && <p className="order-muted">A aprovação substitui os itens do pedido por esta lista e recalcula o total com os preços válidos no momento da aprovação. Se o estoque não for suficiente, a padaria precisará recusar a solicitação.</p>}
+      <button disabled={sending || !mensagem.trim() || (tipo === "ALTERACAO" && (produtosLoading || itensSolicitados.length === 0))}>{sending ? "Enviando..." : "Enviar solicitação"}</button>
     </form></div>}
   </main>;
 }

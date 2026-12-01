@@ -33,7 +33,7 @@ public class AuthService {
         cliente.setNome(request.nome().trim());
         cliente.setEmail(email);
         cliente.setSenhaHash(passwordEncoder.encode(request.senha()));
-        cliente.setTelefone(request.telefone() == null ? null : request.telefone().trim());
+        cliente.setTelefone(request.telefone() == null || request.telefone().isBlank() ? null : request.telefone().trim());
         cliente.setAtivo(true);
         cliente = clientes.save(cliente);
         return new ClienteCadastroResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(), "Cadastro realizado com sucesso.");
@@ -46,7 +46,7 @@ public class AuthService {
             .orElseThrow(() -> new RegraNegocioException("E-mail ou senha inválidos.", HttpStatus.UNAUTHORIZED));
         if (!passwordEncoder.matches(request.senha(), cliente.getSenhaHash())) throw new RegraNegocioException("E-mail ou senha inválidos.", HttpStatus.UNAUTHORIZED);
         String token = jwtService.gerarToken(cliente.getId(), cliente.getNome(), cliente.getEmail(), "CLIENTE");
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(), null, "CLIENTE"));
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(), null, cliente.getTelefone(), "CLIENTE"));
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +56,6 @@ public class AuthService {
             .orElseThrow(() -> new RegraNegocioException("Usuário ou senha inválidos.", HttpStatus.UNAUTHORIZED));
         if (!passwordEncoder.matches(request.senha(), funcionario.getSenhaHash())) throw new RegraNegocioException("Usuário ou senha inválidos.", HttpStatus.UNAUTHORIZED);
         String token = jwtService.gerarToken(funcionario.getId(), funcionario.getNome(), funcionario.getUsuario(), "FUNCIONARIO");
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null, funcionario.getUsuario(), "FUNCIONARIO"));
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null, funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO"));
     }
 }

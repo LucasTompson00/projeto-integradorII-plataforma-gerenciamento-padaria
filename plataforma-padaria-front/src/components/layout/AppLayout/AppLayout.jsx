@@ -6,7 +6,19 @@ import { navigationByArea } from "../../../config/navigation";
 import { useAuth } from "../../../auth/useAuth";
 import "./AppLayout.css";
 
-const pageTitles={"/home":"Início","/pedidos":"Meus pedidos","/perfil":"Meu perfil","/admin":"Visão geral","/admin/pedidos":"Gerenciamento de pedidos","/admin/produtos":"Produtos","/admin/estoque":"Estoque"};
+const pageTitles={
+  "/home":"Início",
+  "/pedidos":"Meus pedidos",
+  "/perfil":"Meu perfil",
+  "/notificacoes":"Notificações",
+  "/admin":"Visão geral",
+  "/admin/pedidos":"Gerenciamento de pedidos",
+  "/admin/produtos":"Produtos",
+  "/admin/categorias":"Categorias",
+  "/admin/estoque":"Estoque",
+  "/admin/retiradas":"Turnos de retirada",
+  "/admin/notificacoes":"Notificações",
+};
 export default function AppLayout({area="cliente"}) {
   const {pathname}=useLocation(); const navigate=useNavigate(); const {signOut}=useAuth();
   const tabletQuery = "(min-width: 761px) and (max-width: 1024px)";

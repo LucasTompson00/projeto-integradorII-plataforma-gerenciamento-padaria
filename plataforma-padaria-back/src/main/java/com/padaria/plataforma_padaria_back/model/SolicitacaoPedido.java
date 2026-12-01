@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "solicitacao_pedido")
@@ -48,6 +50,9 @@ public class SolicitacaoPedido {
     @Column(name = "respondida_em")
     private OffsetDateTime respondidaEm;
 
+    @OneToMany(mappedBy = "solicitacao", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ItemSolicitacaoPedido> itens = new ArrayList<>();
+
     @PrePersist
     protected void prePersist() {
         if (criadaEm == null) criadaEm = OffsetDateTime.now(ZoneOffset.UTC);
@@ -72,4 +77,7 @@ public class SolicitacaoPedido {
     public void setCriadaEm(OffsetDateTime criadaEm) { this.criadaEm = criadaEm; }
     public OffsetDateTime getRespondidaEm() { return respondidaEm; }
     public void setRespondidaEm(OffsetDateTime respondidaEm) { this.respondidaEm = respondidaEm; }
+    public List<ItemSolicitacaoPedido> getItens() { return itens; }
+    public void setItens(List<ItemSolicitacaoPedido> itens) { this.itens = itens; }
+    public void adicionarItem(ItemSolicitacaoPedido item) { itens.add(item); item.setSolicitacao(this); }
 }

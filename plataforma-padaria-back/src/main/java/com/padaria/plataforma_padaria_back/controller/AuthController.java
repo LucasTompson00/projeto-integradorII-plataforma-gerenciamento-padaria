@@ -1,9 +1,13 @@
 package com.padaria.plataforma_padaria_back.controller;
 
 import com.padaria.plataforma_padaria_back.dto.auth.*;
+import com.padaria.plataforma_padaria_back.exception.RegraNegocioException;
+import com.padaria.plataforma_padaria_back.model.Cliente;
+import com.padaria.plataforma_padaria_back.model.Funcionario;
+import com.padaria.plataforma_padaria_back.repository.ClienteRepository;
+import com.padaria.plataforma_padaria_back.repository.FuncionarioRepository;
 import com.padaria.plataforma_padaria_back.service.AuthService;
 import jakarta.validation.Valid;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,7 +18,14 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService authService;
-    public AuthController(AuthService authService) { this.authService = authService; }
+    private final ClienteRepository clientes;
+    private final FuncionarioRepository funcionarios;
+
+    public AuthController(AuthService authService, ClienteRepository clientes, FuncionarioRepository funcionarios) {
+        this.authService = authService;
+        this.clientes = clientes;
+        this.funcionarios = funcionarios;
+    }
 
     @PostMapping("/clientes")
     public ResponseEntity<ClienteCadastroResponse> cadastrar(@Valid @RequestBody ClienteCadastroRequest request) {
@@ -22,14 +33,34 @@ public class AuthController {
     }
 
     @PostMapping("/login/cliente")
-    public AuthResponse loginCliente(@Valid @RequestBody LoginClienteRequest request) { return authService.loginCliente(request); }
+    public AuthResponse loginCliente(@Valid @RequestBody LoginClienteRequest request) {
+        return authService.loginCliente(request);
+    }
 
     @PostMapping("/login/funcionario")
-    public AuthResponse loginFuncionario(@Valid @RequestBody LoginFuncionarioRequest request) { return authService.loginFuncionario(request); }
+    public AuthResponse loginFuncionario(@Valid @RequestBody LoginFuncionarioRequest request) {
+        return authService.loginFuncionario(request);
+    }
 
     @GetMapping("/me")
-    public Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
-        return Map.of("id", jwt.getClaim("userId"), "nome", jwt.getClaimAsString("nome"),
-            "identificador", jwt.getClaimAsString("identificador"), "tipo", jwt.getClaimAsString("role"));
+    public UsuarioAutenticadoResponse me(@AuthenticationPrincipal Jwt jwt) {
+        Long id = ((Number) jwt.getClaim("userId")).longValue();
+        String role = jwt.getClaimAsString("role");
+
+        if ("CLIENTE".equals(role)) {
+            Cliente cliente = clientes.findById(id).filter(Cliente::getAtivo)
+                .orElseThrow(() -> new RegraNegocioException("Cliente não encontrado ou inativo.", HttpStatus.UNAUTHORIZED));
+            return new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(),
+                null, cliente.getTelefone(), "CLIENTE");
+        }
+
+        if ("FUNCIONARIO".equals(role)) {
+            Funcionario funcionario = funcionarios.findById(id).filter(Funcionario::getAtivo)
+                .orElseThrow(() -> new RegraNegocioException("Funcionário não encontrado ou inativo.", HttpStatus.UNAUTHORIZED));
+            return new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null,
+                funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO");
+        }
+
+        throw new RegraNegocioException("Tipo de usuário inválido.", HttpStatus.UNAUTHORIZED);
     }
 }

@@ -5,5 +5,6 @@ public record UsuarioAutenticadoResponse(
     String nome,
     String email,
     String usuario,
+    String telefone,
     String tipo
 ) {}

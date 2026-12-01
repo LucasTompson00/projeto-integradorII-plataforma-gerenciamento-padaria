@@ -65,6 +65,12 @@ public class Pedido {
     @Column(name = "motivo_cancelamento", columnDefinition = "text")
     private String motivoCancelamento;
 
+    @Column(name = "expirado_em")
+    private OffsetDateTime expiradoEm;
+
+    @Column(name = "motivo_expiracao", columnDefinition = "text")
+    private String motivoExpiracao;
+
     @Column(name = "atualizado_em", nullable = false)
     private OffsetDateTime atualizadoEm;
 
@@ -111,6 +117,10 @@ public class Pedido {
     public void setCanceladoEm(OffsetDateTime canceladoEm) { this.canceladoEm = canceladoEm; }
     public String getMotivoCancelamento() { return motivoCancelamento; }
     public void setMotivoCancelamento(String motivoCancelamento) { this.motivoCancelamento = motivoCancelamento; }
+    public OffsetDateTime getExpiradoEm() { return expiradoEm; }
+    public void setExpiradoEm(OffsetDateTime expiradoEm) { this.expiradoEm = expiradoEm; }
+    public String getMotivoExpiracao() { return motivoExpiracao; }
+    public void setMotivoExpiracao(String motivoExpiracao) { this.motivoExpiracao = motivoExpiracao; }
     public OffsetDateTime getAtualizadoEm() { return atualizadoEm; }
     public void setAtualizadoEm(OffsetDateTime atualizadoEm) { this.atualizadoEm = atualizadoEm; }
     public List<ItemPedido> getItens() { return itens; }

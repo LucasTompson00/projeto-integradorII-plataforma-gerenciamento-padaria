@@ -110,7 +110,7 @@ export function AdminOrders() {
   return <main className="admin-page">
     <PageHeader title="Gerenciamento de pedidos" description="Receba, prepare e conclua as encomendas." action={<button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button>} />
     <ErrorBox error={error} />
-    <div className="admin-order-filters">{[["TODOS", "Todos"], ["PENDENTE", "Pendentes"], ["RECEBIDO", "Recebidos"], ["CONCLUIDO", "Prontos"], ["RETIRADO", "Retirados"], ["CANCELADO", "Cancelados"]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
+    <div className="admin-order-filters">{[["TODOS", "Todos"], ["PENDENTE", "Pendentes"], ["RECEBIDO", "Recebidos"], ["CONCLUIDO", "Prontos"], ["RETIRADO", "Retirados"], ["CANCELADO", "Cancelados"], ["EXPIRADO", "Expirados"]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
     {loading ? <p>Carregando pedidos...</p> : visibleOrders.length === 0 ? <EmptyState>Nenhum pedido encontrado nesse filtro.</EmptyState> :
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Retirada</th><th>Itens</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>
         {visibleOrders.map((order) => <Fragment key={order.id}>
@@ -124,17 +124,19 @@ export function AdminOrders() {
             <td><div className="admin-actions">{action(order)}</div></td>
           </tr>
           {expandedOrder === order.id && <tr className="admin-order-detail-row"><td colSpan="7"><div className="admin-order-detail">
-            <div><h3>Itens do pedido #{order.id}</h3>{order.observacao && <p><b>Observação do cliente:</b> {order.observacao}</p>}
+            <div><h3>Itens do pedido #{order.id}</h3><p><b>Prazo para retirada:</b> {order.prazoLimiteRetirada ? new Date(order.prazoLimiteRetirada).toLocaleString("pt-BR") : "Não definido"}</p>{order.observacao && <p><b>Observação do cliente:</b> {order.observacao}</p>}
               <div className="admin-order-items">{order.itens?.map((item, index) => <div key={`${item.produtoId}-${index}`}><span>{quantity(item.quantidade)} × {item.nomeProduto}</span><span>{money(item.precoUnitario)} / unidade</span><b>{money(item.subtotal)}</b></div>)}</div>
             </div>
+            {order.motivoCancelamento && <p><b>Cancelamento:</b> {order.motivoCancelamento}</p>}
+            {order.motivoExpiracao && <p><b>Expiração:</b> {order.motivoExpiracao}</p>}
             <div><h3>Histórico de status</h3>{order.historico?.length ? <ol className="admin-order-timeline">{order.historico.map((item, index) => <li key={`${item.statusNovo}-${index}`}><b>{statusLabels[item.statusNovo] || item.statusNovo}</b><small>{new Date(item.criadoEm).toLocaleString("pt-BR")} · {item.tipoAtor}</small>{item.observacao && <p>{item.observacao}</p>}</li>)}</ol> : <p className="muted">Sem histórico disponível.</p>}</div>
           </div></td></tr>}
         </Fragment>)}
       </tbody></table></div>}
     <h2 className="admin-section-title">Solicitações dos clientes</h2>
     {requests.length === 0 ? <EmptyState>Nenhuma solicitação registrada.</EmptyState> :
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Status</th><th>Resposta</th><th>Ações</th></tr></thead><tbody>
-        {requests.map((request) => <tr key={request.id}><td>#{request.pedidoId}</td><td>{request.clienteNome}</td><td>{request.tipo === "CANCELAMENTO" ? "Cancelamento" : "Alteração"}</td><td>{request.mensagem}</td><td>{requestLabels[request.status] || request.status}</td><td>{request.resposta || "—"}</td><td>{request.status === "PENDENTE" ? <div className="admin-actions"><button onClick={() => answerRequest(request.id, "APROVADA")}>Aprovar</button><button className="danger" onClick={() => answerRequest(request.id, "RECUSADA")}>Recusar</button></div> : <span className="muted">Respondida</span>}</td></tr>)}
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Itens solicitados</th><th>Status</th><th>Resposta</th><th>Ações</th></tr></thead><tbody>
+        {requests.map((request) => <tr key={request.id}><td>#{request.pedidoId}</td><td>{request.clienteNome}</td><td>{request.tipo === "CANCELAMENTO" ? "Cancelamento" : "Alteração"}</td><td>{request.mensagem}</td><td>{request.itens?.length ? request.itens.map((item) => `${quantity(item.quantidade)} × ${item.nomeProduto}`).join(", ") : "—"}</td><td>{requestLabels[request.status] || request.status}</td><td>{request.resposta || "—"}</td><td>{request.status === "PENDENTE" ? <div className="admin-actions"><button onClick={() => answerRequest(request.id, "APROVADA")}>Aprovar</button><button className="danger" onClick={() => answerRequest(request.id, "RECUSADA")}>Recusar</button></div> : <span className="muted">Respondida</span>}</td></tr>)}
       </tbody></table></div>}
   </main>;
 }

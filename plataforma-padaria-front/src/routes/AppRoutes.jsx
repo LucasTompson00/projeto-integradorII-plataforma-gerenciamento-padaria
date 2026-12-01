@@ -4,6 +4,7 @@ import Cadastro from "../pages/Cadastro/Cadastro";
 import Home from "../pages/Home/Home";
 import Perfil from "../pages/Perfil/Perfil";
 import Pedido from "../pages/Pedido/Pedido";
+import Notificacoes from "../pages/Notificacoes/Notificacoes";
 import AppLayout from "../components/layout/AppLayout/AppLayout";
 import { useAuth } from "../auth/useAuth";
 import { AdminCategories, AdminDashboard, AdminOrders, AdminProducts, AdminStock, AdminPickupSettings } from "../pages/Admin/AdminPages";
@@ -13,6 +14,11 @@ function ProtectedRoute({ role }) {
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (role && user?.tipo !== role) return <Navigate to={user?.tipo === "FUNCIONARIO" ? "/admin" : "/home"} replace />;
   return <Outlet />;
+}
+
+function ProfileLayout() {
+  const { user } = useAuth();
+  return <AppLayout area={user?.tipo === "FUNCIONARIO" ? "admin" : "cliente"} />;
 }
 
 function GuestRoute({ children }) {
@@ -31,7 +37,7 @@ function AppRoutes() {
         <Route element={<AppLayout area="cliente" />}>
           <Route path="/home" element={<Home />} />
           <Route path="/pedidos" element={<Pedido />} />
-          <Route path="/perfil" element={<Perfil />} />
+          <Route path="/notificacoes" element={<Notificacoes />} />
         </Route>
       </Route>
 
@@ -43,6 +49,13 @@ function AppRoutes() {
           <Route path="/admin/categorias" element={<AdminCategories />} />
           <Route path="/admin/estoque" element={<AdminStock />} />
           <Route path="/admin/retiradas" element={<AdminPickupSettings />} />
+          <Route path="/admin/notificacoes" element={<Notificacoes />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ProfileLayout />}>
+          <Route path="/perfil" element={<Perfil />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
