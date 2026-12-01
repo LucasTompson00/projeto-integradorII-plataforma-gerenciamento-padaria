@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, BarChart3, ClipboardList,
+  AlertTriangle, ArrowLeft, BarChart3, ClipboardList, Clock3,
   Edit2, Package, Plus, RefreshCw, Save, Search, Tags, ToggleLeft,
   ToggleRight, X,
 } from "lucide-react";
@@ -51,6 +51,8 @@ export function AdminOrders() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [filter, setFilter] = useState("TODOS");
+  const [expandedOrder, setExpandedOrder] = useState(null);
 
   const refresh = useCallback(() => setReload((value) => value + 1), []);
   useEffect(() => {
@@ -67,15 +69,25 @@ export function AdminOrders() {
     return () => { active = false; };
   }, [reload]);
 
+  const visibleOrders = useMemo(() => orders.filter((order) => filter === "TODOS" || order.status === filter), [orders, filter]);
+
   async function changeStatus(id, status) {
+    let observacao = null;
+    if (status === "CANCELADO") {
+      const reason = window.prompt("Informe o motivo do cancelamento:", "Cancelado pela padaria.");
+      if (reason === null) return;
+      if (!reason.trim()) { setError("Informe o motivo do cancelamento."); return; }
+      observacao = reason.trim();
+    }
     setError("");
     try {
-      await api.patch(`/admin/pedidos/${id}/status`, { status, observacao: null });
+      await api.patch(`/admin/pedidos/${id}/status`, { status, observacao });
       refresh();
     } catch (err) { setError(err.message); }
   }
+
   async function answerRequest(id, status) {
-    const resposta = window.prompt(status === "APROVADA" ? "Orientação/resposta para o cliente:" : "Informe o motivo da recusa:");
+    const resposta = window.prompt(status === "APROVADA" ? "Resposta/orientação para o cliente:" : "Informe o motivo da recusa:");
     if (resposta === null) return;
     if (!resposta.trim()) { setError("Informe uma resposta para registrar a decisão."); return; }
     setError("");
@@ -84,24 +96,97 @@ export function AdminOrders() {
       refresh();
     } catch (err) { setError(err.message); }
   }
+
   function action(order) {
     if (order.status === "PENDENTE") return <><button onClick={() => changeStatus(order.id, "RECEBIDO")}>Confirmar</button><button className="danger" onClick={() => changeStatus(order.id, "CANCELADO")}>Cancelar</button></>;
-    if (order.status === "RECEBIDO") return <button onClick={() => changeStatus(order.id, "CONCLUIDO")}>Marcar pronto</button>;
+    if (order.status === "RECEBIDO") return <><button onClick={() => changeStatus(order.id, "CONCLUIDO")}>Marcar pronto</button><button className="danger" onClick={() => changeStatus(order.id, "CANCELADO")}>Cancelar</button></>;
     if (order.status === "CONCLUIDO") return <button onClick={() => changeStatus(order.id, "RETIRADO")}>Registrar retirada</button>;
-    return <span className="muted">Finalizado</span>;
+    return <span className="muted">Sem ações disponíveis</span>;
   }
+
+  const statusLabels = { PENDENTE: "Pendente", RECEBIDO: "Recebido", CONCLUIDO: "Pronto", RETIRADO: "Retirado", CANCELADO: "Cancelado", EXPIRADO: "Expirado" };
+  const requestLabels = { PENDENTE: "Pendente", APROVADA: "Aprovada", RECUSADA: "Recusada" };
+
   return <main className="admin-page">
     <PageHeader title="Gerenciamento de pedidos" description="Receba, prepare e conclua as encomendas." action={<button className="admin-secondary" onClick={refresh}><RefreshCw size={16} /> Atualizar</button>} />
     <ErrorBox error={error} />
-    {loading ? <p>Carregando pedidos...</p> : orders.length === 0 ? <EmptyState>Nenhum pedido recebido ainda.</EmptyState> :
+    <div className="admin-order-filters">{[["TODOS", "Todos"], ["PENDENTE", "Pendentes"], ["RECEBIDO", "Recebidos"], ["CONCLUIDO", "Prontos"], ["RETIRADO", "Retirados"], ["CANCELADO", "Cancelados"]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
+    {loading ? <p>Carregando pedidos...</p> : visibleOrders.length === 0 ? <EmptyState>Nenhum pedido encontrado nesse filtro.</EmptyState> :
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Retirada</th><th>Itens</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>
-        {orders.map((order) => <tr key={order.id}><td>#{order.id}<small>{order.criadoEm ? new Date(order.criadoEm).toLocaleString("pt-BR") : ""}</small></td><td>{order.clienteNome}</td><td>{new Date(`${order.dataRetirada}T12:00:00`).toLocaleDateString("pt-BR")}<small>{order.turnoRetirada}</small></td><td>{order.itens?.length || 0}</td><td>{money(order.valorTotal)}</td><td><span className={`admin-status ${order.status.toLowerCase()}`}>{order.status}</span></td><td><div className="admin-actions">{action(order)}</div></td></tr>)}
+        {visibleOrders.map((order) => <Fragment key={order.id}>
+          <tr>
+            <td>#{order.id}<small>{order.criadoEm ? new Date(order.criadoEm).toLocaleString("pt-BR") : ""}</small></td>
+            <td>{order.clienteNome}</td>
+            <td>{new Date(`${order.dataRetirada}T12:00:00`).toLocaleDateString("pt-BR")}<small>{order.turnoRetirada}</small></td>
+            <td>{order.itens?.length || 0} <button className="admin-inline-link" onClick={() => setExpandedOrder(expandedOrder === order.id ? null : order.id)}>{expandedOrder === order.id ? "Ocultar" : "Detalhes"}</button></td>
+            <td>{money(order.valorTotal)}</td>
+            <td><span className={`admin-status ${order.status.toLowerCase()}`}>{statusLabels[order.status] || order.status}</span></td>
+            <td><div className="admin-actions">{action(order)}</div></td>
+          </tr>
+          {expandedOrder === order.id && <tr className="admin-order-detail-row"><td colSpan="7"><div className="admin-order-detail">
+            <div><h3>Itens do pedido #{order.id}</h3>{order.observacao && <p><b>Observação do cliente:</b> {order.observacao}</p>}
+              <div className="admin-order-items">{order.itens?.map((item, index) => <div key={`${item.produtoId}-${index}`}><span>{quantity(item.quantidade)} × {item.nomeProduto}</span><span>{money(item.precoUnitario)} / unidade</span><b>{money(item.subtotal)}</b></div>)}</div>
+            </div>
+            <div><h3>Histórico de status</h3>{order.historico?.length ? <ol className="admin-order-timeline">{order.historico.map((item, index) => <li key={`${item.statusNovo}-${index}`}><b>{statusLabels[item.statusNovo] || item.statusNovo}</b><small>{new Date(item.criadoEm).toLocaleString("pt-BR")} · {item.tipoAtor}</small>{item.observacao && <p>{item.observacao}</p>}</li>)}</ol> : <p className="muted">Sem histórico disponível.</p>}</div>
+          </div></td></tr>}
+        </Fragment>)}
       </tbody></table></div>}
     <h2 className="admin-section-title">Solicitações dos clientes</h2>
     {requests.length === 0 ? <EmptyState>Nenhuma solicitação registrada.</EmptyState> :
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Status</th><th>Ações</th></tr></thead><tbody>
-        {requests.map((request) => <tr key={request.id}><td>#{request.pedidoId}</td><td>{request.clienteNome}</td><td>{request.tipo}</td><td>{request.mensagem}</td><td>{request.status}</td><td>{request.status === "PENDENTE" ? <div className="admin-actions"><button onClick={() => answerRequest(request.id, "APROVADA")}>Aprovar</button><button className="danger" onClick={() => answerRequest(request.id, "RECUSADA")}>Recusar</button></div> : <span className="muted">Respondida</span>}</td></tr>)}
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Tipo</th><th>Mensagem</th><th>Status</th><th>Resposta</th><th>Ações</th></tr></thead><tbody>
+        {requests.map((request) => <tr key={request.id}><td>#{request.pedidoId}</td><td>{request.clienteNome}</td><td>{request.tipo === "CANCELAMENTO" ? "Cancelamento" : "Alteração"}</td><td>{request.mensagem}</td><td>{requestLabels[request.status] || request.status}</td><td>{request.resposta || "—"}</td><td>{request.status === "PENDENTE" ? <div className="admin-actions"><button onClick={() => answerRequest(request.id, "APROVADA")}>Aprovar</button><button className="danger" onClick={() => answerRequest(request.id, "RECUSADA")}>Recusar</button></div> : <span className="muted">Respondida</span>}</td></tr>)}
       </tbody></table></div>}
+  </main>;
+}
+
+export function AdminPickupSettings() {
+  const [turnos, setTurnos] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(null);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/admin/turnos")
+      .then((data) => { if (active) { setTurnos(data); setError(""); } })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  function update(turno, patch) {
+    setTurnos((current) => current.map((item) => item.turno === turno ? { ...item, ...patch } : item));
+  }
+
+  async function save(turno) {
+    const item = turnos.find((entry) => entry.turno === turno);
+    if (!item) return;
+    setSaving(turno);
+    setError("");
+    try {
+      const updated = await api.put(`/admin/turnos/${turno}`, {
+        horaInicio: item.horaInicio,
+        horaFim: item.horaFim,
+        limiteEncomendas: Number(item.limiteEncomendas),
+        ativo: Boolean(item.ativo),
+      });
+      setTurnos((current) => current.map((entry) => entry.turno === turno ? updated : entry));
+    } catch (err) { setError(err.message); }
+    finally { setSaving(null); }
+  }
+
+  const labels = { MANHA: "Manhã", TARDE: "Tarde", NOITE: "Noite" };
+  return <main className="admin-page">
+    <PageHeader title="Turnos de retirada" description="Configure os horários e a capacidade diária de encomendas." action={<button className="admin-secondary" onClick={() => { setLoading(true); setReload((value) => value + 1); }}><RefreshCw size={16} /> Atualizar</button>} />
+    <ErrorBox error={error} />
+    <div className="admin-shift-notice"><Clock3 size={18} /><span>As alterações afetam novas encomendas. Pedidos já registrados mantêm a data, o turno e o prazo salvos no momento da criação.</span></div>
+    {loading ? <p>Carregando configurações...</p> : turnos.length === 0 ? <EmptyState>Nenhum turno foi configurado no banco de dados.</EmptyState> :
+      <div className="admin-shift-grid">{turnos.map((turno) => <form className="admin-shift-card" key={turno.turno} onSubmit={(event) => { event.preventDefault(); save(turno.turno); }}>
+        <div className="admin-shift-card-head"><div><small>RETIRADA</small><h2>{labels[turno.turno] || turno.turno}</h2></div><label className="admin-shift-toggle"><input type="checkbox" checked={Boolean(turno.ativo)} onChange={(event) => update(turno.turno, { ativo: event.target.checked })} /> Ativo</label></div>
+        <div className="admin-shift-fields"><label>Início<input type="time" value={String(turno.horaInicio || "06:00").slice(0, 5)} onChange={(event) => update(turno.turno, { horaInicio: event.target.value })} required /></label><label>Fim<input type="time" value={String(turno.horaFim || "12:00").slice(0, 5)} onChange={(event) => update(turno.turno, { horaFim: event.target.value })} required /></label><label className="admin-shift-limit">Limite de pedidos por dia<input type="number" min="1" max="1000" value={turno.limiteEncomendas} onChange={(event) => update(turno.turno, { limiteEncomendas: event.target.value })} required /></label></div>
+        <button className="admin-primary" type="submit" disabled={saving !== null}>{saving === turno.turno ? "Salvando..." : "Salvar turno"}</button>
+      </form>)}</div>}
   </main>;
 }
 

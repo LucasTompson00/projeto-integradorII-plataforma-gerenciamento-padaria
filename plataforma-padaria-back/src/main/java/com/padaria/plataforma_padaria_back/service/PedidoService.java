@@ -59,6 +59,9 @@ public class PedidoService {
 
         Pedido pedido = new Pedido(); pedido.setCliente(cliente); pedido.setDataRetirada(r.dataRetirada());
         pedido.setTurnoRetirada(r.turnoRetirada()); pedido.setObservacao(r.observacao()); pedido.setStatus(StatusPedido.PENDENTE);
+        int toleranciaRetirada = configuracoes.findById((short) 1).map(Configuracao::getToleranciaRetiradaMin).orElse(30);
+        pedido.setPrazoLimiteRetirada(ZonedDateTime.of(r.dataRetirada(), turno.getHoraFim(), ZONE)
+            .plusMinutes(toleranciaRetirada).toOffsetDateTime());
         pedido.setValorTotal(BigDecimal.ZERO);
         pedido = pedidos.saveAndFlush(pedido);
 
@@ -66,6 +69,9 @@ public class PedidoService {
         for (Map.Entry<Long, BigDecimal> linha : quantidades.entrySet()) {
             Produto produto = produtos.buscarPorIdComBloqueio(linha.getKey()).orElseThrow(() -> new RegraNegocioException("Um dos produtos não foi encontrado.", HttpStatus.NOT_FOUND));
             BigDecimal quantidade = linha.getValue().setScale(3, RoundingMode.HALF_UP);
+            if (quantidade.signum() <= 0) {
+                throw new RegraNegocioException("A quantidade informada é menor que a quantidade mínima permitida.", HttpStatus.BAD_REQUEST);
+            }
             if (!Boolean.TRUE.equals(produto.getAtivo())) throw new RegraNegocioException("O produto " + produto.getNome() + " não está disponível.", HttpStatus.CONFLICT);
             BigDecimal antes = produto.getEstoqueAtual();
             if (antes.compareTo(quantidade) < 0) throw new RegraNegocioException("Estoque insuficiente para " + produto.getNome() + ". Disponível: " + antes.stripTrailingZeros().toPlainString(), HttpStatus.CONFLICT);
@@ -135,8 +141,14 @@ public class PedidoService {
         if (s.getStatus() != StatusSolicitacaoPedido.PENDENTE) throw new RegraNegocioException("Essa solicitação já foi respondida.", HttpStatus.CONFLICT);
         Funcionario f = funcionarios.findById(funcionarioId).orElseThrow(() -> new RegraNegocioException("Funcionário não encontrado.", HttpStatus.UNAUTHORIZED));
         if (r.status() == StatusSolicitacaoPedido.PENDENTE) throw new RegraNegocioException("Escolha APROVADA ou RECUSADA.", HttpStatus.BAD_REQUEST);
-        if (r.status() == StatusSolicitacaoPedido.APROVADA && s.getTipo() == TipoSolicitacaoPedido.CANCELAMENTO) {
-            validarTransicao(s.getPedido().getStatus(), StatusPedido.CANCELADO);
+        if (r.status() == StatusSolicitacaoPedido.APROVADA) {
+            if (s.getTipo() == TipoSolicitacaoPedido.CANCELAMENTO) {
+                validarTransicao(s.getPedido().getStatus(), StatusPedido.CANCELADO);
+            } else if (s.getPedido().getStatus() == StatusPedido.CANCELADO
+                || s.getPedido().getStatus() == StatusPedido.RETIRADO
+                || s.getPedido().getStatus() == StatusPedido.EXPIRADO) {
+                throw new RegraNegocioException("O pedido não aceita mais alterações.", HttpStatus.CONFLICT);
+            }
         }
         s.setStatus(r.status()); s.setResposta(r.resposta()); s.setFuncionario(f); s.setRespondidaEm(OffsetDateTime.now(ZoneOffset.UTC));
         solicitacoes.save(s);
@@ -144,8 +156,10 @@ public class PedidoService {
             StatusPedido anterior = s.getPedido().getStatus(); cancelarERestituir(s.getPedido(), "Cancelamento solicitado pelo cliente e aprovado pela padaria.");
             pedidos.save(s.getPedido()); registrarHistorico(s.getPedido(), anterior, StatusPedido.CANCELADO, TipoAtor.FUNCIONARIO, null, f, "Solicitação de cancelamento aprovada.");
         }
-        // A aprovação de ALTERACAO registra a decisão e a resposta; a edição dos itens é feita pela equipe fora deste fluxo MVP.
-        notificarCliente(s.getPedido(), "Sua solicitação do pedido #" + s.getPedido().getId() + " foi " + (r.status() == StatusSolicitacaoPedido.APROVADA ? "aprovada" : "recusada") + ".");
+        String decisao = r.status() == StatusSolicitacaoPedido.APROVADA ? "aprovada" : "recusada";
+        String complemento = s.getTipo() == TipoSolicitacaoPedido.ALTERACAO && r.status() == StatusSolicitacaoPedido.APROVADA
+            ? " A equipe deverá combinar os detalhes da alteração com o cliente antes de preparar o pedido." : "";
+        notificarCliente(s.getPedido(), "Sua solicitação do pedido #" + s.getPedido().getId() + " foi " + decisao + "." + complemento);
         return map(s);
     }
 
@@ -185,8 +199,19 @@ public class PedidoService {
         else p.setStatus(StatusProduto.DISPONIVEL);
     }
     private PedidoResponse map(Pedido p) {
-        List<PedidoResponse.ItemResponse> itens = p.getItens().stream().map(i -> new PedidoResponse.ItemResponse(i.getProduto().getId(), i.getNomeProduto(), i.getQuantidade(), i.getPrecoUnitario(), i.getSubtotal())).toList();
-        return new PedidoResponse(p.getId(), p.getCliente().getId(), p.getCliente().getNome(), p.getCriadoEm(), p.getDataRetirada(), p.getTurnoRetirada().name(), p.getStatus().name(), p.getObservacao(), p.getValorTotal(), p.getMotivoCancelamento(), itens);
+        List<PedidoResponse.ItemResponse> itens = p.getItens().stream()
+            .map(i -> new PedidoResponse.ItemResponse(i.getProduto().getId(), i.getNomeProduto(), i.getQuantidade(), i.getPrecoUnitario(), i.getSubtotal()))
+            .toList();
+        List<HistoricoPedidoResponse> historico = historicos.findAllByPedidoIdOrderByCriadoEmAsc(p.getId()).stream()
+            .map(h -> new HistoricoPedidoResponse(
+                h.getStatusAnterior() == null ? null : h.getStatusAnterior().name(),
+                h.getStatusNovo().name(), h.getAtorTipo().name(), h.getObservacao(), h.getCriadoEm()))
+            .toList();
+        List<SolicitacaoPedidoResponse> pedidosSolicitados = solicitacoes.findAllByPedidoIdOrderByCriadaEmDesc(p.getId()).stream()
+            .map(this::map).toList();
+        return new PedidoResponse(p.getId(), p.getCliente().getId(), p.getCliente().getNome(), p.getCriadoEm(),
+            p.getDataRetirada(), p.getTurnoRetirada().name(), p.getStatus().name(), p.getObservacao(),
+            p.getValorTotal(), p.getMotivoCancelamento(), itens, historico, pedidosSolicitados);
     }
     private SolicitacaoPedidoResponse map(SolicitacaoPedido s) { return new SolicitacaoPedidoResponse(s.getId(), s.getPedido().getId(), s.getPedido().getCliente().getId(), s.getPedido().getCliente().getNome(), s.getTipo().name(), s.getMensagem(), s.getStatus().name(), s.getResposta(), s.getCriadaEm()); }
 }

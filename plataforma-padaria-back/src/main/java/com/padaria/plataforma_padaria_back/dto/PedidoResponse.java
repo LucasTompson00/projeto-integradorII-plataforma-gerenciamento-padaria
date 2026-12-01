@@ -9,8 +9,10 @@ public record PedidoResponse(
     Long id, Long clienteId, String clienteNome, OffsetDateTime criadoEm,
     LocalDate dataRetirada, String turnoRetirada, String status,
     String observacao, BigDecimal valorTotal, String motivoCancelamento,
-    List<ItemResponse> itens
+    List<ItemResponse> itens,
+    List<HistoricoPedidoResponse> historico,
+    List<SolicitacaoPedidoResponse> solicitacoes
 ) {
-    public record ItemResponse(Long produtoId, String nomeProduto, java.math.BigDecimal quantidade,
-                               java.math.BigDecimal precoUnitario, java.math.BigDecimal subtotal) {}
+    public record ItemResponse(Long produtoId, String nomeProduto, BigDecimal quantidade,
+                               BigDecimal precoUnitario, BigDecimal subtotal) {}
 }
