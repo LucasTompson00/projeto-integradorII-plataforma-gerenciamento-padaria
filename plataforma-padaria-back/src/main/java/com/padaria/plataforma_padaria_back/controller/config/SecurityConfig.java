@@ -1,9 +1,12 @@
 package com.padaria.plataforma_padaria_back.controller.config;
 
-import java.util.Arrays;
-import java.util.List;
+import com.padaria.plataforma_padaria_back.model.Funcionario;
+import com.padaria.plataforma_padaria_back.repository.ClienteRepository;
+import com.padaria.plataforma_padaria_back.repository.FuncionarioRepository;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,21 +19,44 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class SecurityConfig {
+    private final ClienteRepository clientes;
+    private final FuncionarioRepository funcionarios;
+
+    public SecurityConfig(ClienteRepository clientes, FuncionarioRepository funcionarios) {
+        this.clientes = clientes;
+        this.funcionarios = funcionarios;
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
-            String role = jwt.getClaimAsString("role");
             Collection<GrantedAuthority> authorities = new ArrayList<>();
-            if (role != null && (role.equals("CLIENTE") || role.equals("FUNCIONARIO"))) {
-                authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+            Object claim = jwt.getClaim("userId");
+            if (!(claim instanceof Number number)) return authorities;
+            Long userId = number.longValue();
+            String tokenRole = jwt.getClaimAsString("role");
+
+            if ("CLIENTE".equals(tokenRole)) {
+                clientes.findById(userId).filter(c -> Boolean.TRUE.equals(c.getAtivo()))
+                    .ifPresent(c -> authorities.add(new SimpleGrantedAuthority("ROLE_CLIENTE")));
+                return authorities;
+            }
+
+            if ("FUNCIONARIO".equals(tokenRole) || "ADMINISTRADOR".equals(tokenRole)) {
+                funcionarios.findById(userId).filter(f -> Boolean.TRUE.equals(f.getAtivo())).ifPresent(funcionario -> {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_FUNCIONARIO"));
+                    if (Boolean.TRUE.equals(funcionario.getAdministrador())) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR"));
+                    }
+                });
             }
             return authorities;
         });
@@ -46,6 +72,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/status/**", "/api/auth/clientes", "/api/auth/login/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/produtos/**", "/api/categorias/**", "/api/turnos/**").permitAll()
+                .requestMatchers("/api/admin/funcionarios/**").hasRole("ADMINISTRADOR")
                 .requestMatchers("/api/admin/**").hasRole("FUNCIONARIO")
                 .requestMatchers("/api/clientes/**").hasRole("CLIENTE")
                 .requestMatchers("/api/funcionarios/**").hasRole("FUNCIONARIO")
@@ -56,7 +83,6 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // A aplicação autentica exclusivamente por JWT; não deve existir usuário/senha in-memory do Spring.
     @Bean
     UserDetailsService noInMemoryUsers() {
         return username -> { throw new UsernameNotFoundException("A autenticação é feita exclusivamente por JWT."); };

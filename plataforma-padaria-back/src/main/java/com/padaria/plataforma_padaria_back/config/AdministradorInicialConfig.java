@@ -56,6 +56,7 @@ public class AdministradorInicialConfig implements ApplicationRunner {
         funcionario.setUsuario(usuario.trim());
         funcionario.setSenhaHash(encoder.encode(senha));
         funcionario.setAtivo(true);
+        funcionario.setAdministrador(true);
         repository.save(funcionario);
         log.info("Conta administrativa inicial criada. Usuário: {}", usuario.trim());
     }

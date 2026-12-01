@@ -6,5 +6,6 @@ public record UsuarioAutenticadoResponse(
     String email,
     String usuario,
     String telefone,
-    String tipo
+    String tipo,
+    boolean administrador
 ) {}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, Minus, Package, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { AlertCircle, Check, Minus, Package, Plus, Search, ShoppingBag, X } from "lucide-react";
 import { api } from "../../config/api";
 import "./Home.css";
 
@@ -40,6 +40,16 @@ export default function Home() {
   const [refreshTurnos, setRefreshTurnos] = useState(0);
   const [observacao, setObservacao] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [cartFeedback, setCartFeedback] = useState(null);
+  const [addedProductId, setAddedProductId] = useState(null);
+  const [cartAnimationKey, setCartAnimationKey] = useState(0);
+  const feedbackTimer = useRef(null);
+  const addedButtonTimer = useRef(null);
+
+  useEffect(() => () => {
+    if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
+    if (addedButtonTimer.current) window.clearTimeout(addedButtonTimer.current);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -86,20 +96,42 @@ export default function Home() {
   const turnoSelecionado = turnos.find((slot) => slot.turno === turno);
   const podeEnviar = cart.length > 0 && Boolean(turnoSelecionado?.disponivel) && !loadingTurnos && !enviando;
 
+  function showCartFeedback(message, type = "success", productId = null) {
+    setCartFeedback({ message, type });
+    if (feedbackTimer.current) window.clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = window.setTimeout(() => setCartFeedback(null), 1900);
+    if (type === "success" && productId !== null) {
+      setAddedProductId(productId);
+      if (addedButtonTimer.current) window.clearTimeout(addedButtonTimer.current);
+      addedButtonTimer.current = window.setTimeout(() => setAddedProductId(null), 850);
+    }
+  }
+
   function add(product) {
     const step = quantityStep(product);
+    const existing = cart.find((item) => item.id === product.id);
+    if (product.estoque <= 0) {
+      showCartFeedback(`${product.nome} está sem estoque disponível.`, "warning");
+      return;
+    }
+    if (existing && existing.quantidade + step > product.estoque + 0.000001) {
+      showCartFeedback(`Você já adicionou o limite disponível de ${product.nome}.`, "warning", product.id);
+      return;
+    }
+
     setCart((current) => {
-      const existing = current.find((item) => item.id === product.id);
-      if (existing) {
-        if (existing.quantidade + step > product.estoque + 0.000001) return current;
+      const currentItem = current.find((item) => item.id === product.id);
+      if (currentItem) {
+        if (currentItem.quantidade + step > product.estoque + 0.000001) return current;
         return current.map((item) => item.id === product.id
           ? { ...item, quantidade: Number((item.quantidade + step).toFixed(3)) }
           : item);
       }
-      if (product.estoque <= 0) return current;
       return [...current, { ...product, quantidade: Math.min(step, product.estoque) }];
     });
     setErro("");
+    setCartAnimationKey((value) => value + 1);
+    showCartFeedback(`${product.nome} foi adicionado à sua sacola.`, "success", product.id);
   }
 
   function changeQuantity(id, value) {
@@ -180,7 +212,7 @@ export default function Home() {
     <section className="catalog-content">
       <div className="catalog-heading">
         <div><small>CATÁLOGO</small><h2>Faça seu pedido</h2><p>Os preços e a disponibilidade são atualizados pela padaria.</p></div>
-        <button className="primary-button" onClick={() => { setCartOpen(true); setCheckout(false); }}><ShoppingBag size={18} /> Meu pedido <b>{formatQuantity(quantidadeTotal)}</b></button>
+        <button className="primary-button catalog-cart-button" onClick={() => { setCartOpen(true); setCheckout(false); }} aria-label={`Abrir sacola com ${formatQuantity(quantidadeTotal)} itens`}><ShoppingBag size={18} /> Minha sacola <b key={cartAnimationKey} className={cartAnimationKey ? "cart-count cart-count--pulse" : "cart-count"}>{formatQuantity(quantidadeTotal)}</b></button>
       </div>
       <div className="catalog-tools">
         <label className="catalog-search"><Search size={18} /><input placeholder="Buscar produto..." value={busca} onChange={(event) => setBusca(event.target.value)} /></label>
@@ -194,10 +226,26 @@ export default function Home() {
             <div className="product-body"><h3>{product.nome}</h3><p>{product.descricao || "Produto da Panificadora Gava."}</p>
               <small>{product.estoque > 0 ? `${formatQuantity(product.estoque)} ${product.unidadeMedida?.toLowerCase() || "unidades"} disponíveis` : "Indisponível"}</small>
               <div className="product-foot"><strong>{money(product.preco)}{product.unidadeMedida && product.unidadeMedida !== "UNIDADE" ? <small className="product-unit"> / {product.unidadeMedida.toLowerCase()}</small> : null}</strong>
-                <button disabled={product.estoque <= 0} onClick={() => add(product)}><Plus size={17} /> Adicionar</button></div>
+                <button
+                  className={addedProductId === product.id ? "product-add-button product-add-button--added" : "product-add-button"}
+                  disabled={product.estoque <= 0 || (addedProductId === product.id)}
+                  onClick={() => add(product)}
+                  aria-label={addedProductId === product.id ? `${product.nome} adicionado à sacola` : `Adicionar ${product.nome} à sacola`}
+                >
+                  {addedProductId === product.id
+                    ? <><Check size={17} /> Adicionado</>
+                    : <><Plus size={17} /> Adicionar</>}
+                </button></div>
             </div>
           </article>)}</div>}
     </section>
+
+    {cartFeedback && <div className={`cart-feedback-toast cart-feedback-toast--${cartFeedback.type}`} role="status" aria-live="polite">
+      <span className="cart-feedback-toast__icon">{cartFeedback.type === "success" ? <Check size={18} /> : <AlertCircle size={18} />}</span>
+      <span className="cart-feedback-toast__message">{cartFeedback.message}</span>
+      {cartFeedback.type === "success" && <button type="button" onClick={() => { setCartOpen(true); setCheckout(false); setCartFeedback(null); }}>Ver sacola</button>}
+      <button type="button" className="cart-feedback-toast__close" onClick={() => setCartFeedback(null)} aria-label="Fechar aviso"><X size={16} /></button>
+    </div>}
 
     {cartOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}>
       <section className="cart-modal">

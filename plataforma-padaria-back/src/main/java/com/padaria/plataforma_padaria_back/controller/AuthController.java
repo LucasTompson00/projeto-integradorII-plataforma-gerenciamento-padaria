@@ -51,14 +51,14 @@ public class AuthController {
             Cliente cliente = clientes.findById(id).filter(Cliente::getAtivo)
                 .orElseThrow(() -> new RegraNegocioException("Cliente não encontrado ou inativo.", HttpStatus.UNAUTHORIZED));
             return new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(),
-                null, cliente.getTelefone(), "CLIENTE");
+                null, cliente.getTelefone(), "CLIENTE", false);
         }
 
-        if ("FUNCIONARIO".equals(role)) {
+        if ("FUNCIONARIO".equals(role) || "ADMINISTRADOR".equals(role)) {
             Funcionario funcionario = funcionarios.findById(id).filter(Funcionario::getAtivo)
                 .orElseThrow(() -> new RegraNegocioException("Funcionário não encontrado ou inativo.", HttpStatus.UNAUTHORIZED));
             return new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null,
-                funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO");
+                funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO", Boolean.TRUE.equals(funcionario.getAdministrador()));
         }
 
         throw new RegraNegocioException("Tipo de usuário inválido.", HttpStatus.UNAUTHORIZED);

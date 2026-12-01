@@ -46,7 +46,7 @@ public class AuthService {
             .orElseThrow(() -> new RegraNegocioException("E-mail ou senha inválidos.", HttpStatus.UNAUTHORIZED));
         if (!passwordEncoder.matches(request.senha(), cliente.getSenhaHash())) throw new RegraNegocioException("E-mail ou senha inválidos.", HttpStatus.UNAUTHORIZED);
         String token = jwtService.gerarToken(cliente.getId(), cliente.getNome(), cliente.getEmail(), "CLIENTE");
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(), null, cliente.getTelefone(), "CLIENTE"));
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(cliente.getId(), cliente.getNome(), cliente.getEmail(), null, cliente.getTelefone(), "CLIENTE", false));
     }
 
     @Transactional(readOnly = true)
@@ -55,7 +55,9 @@ public class AuthService {
             .filter(Funcionario::getAtivo)
             .orElseThrow(() -> new RegraNegocioException("Usuário ou senha inválidos.", HttpStatus.UNAUTHORIZED));
         if (!passwordEncoder.matches(request.senha(), funcionario.getSenhaHash())) throw new RegraNegocioException("Usuário ou senha inválidos.", HttpStatus.UNAUTHORIZED);
-        String token = jwtService.gerarToken(funcionario.getId(), funcionario.getNome(), funcionario.getUsuario(), "FUNCIONARIO");
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null, funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO"));
+        boolean administrador = Boolean.TRUE.equals(funcionario.getAdministrador());
+        String role = administrador ? "ADMINISTRADOR" : "FUNCIONARIO";
+        String token = jwtService.gerarToken(funcionario.getId(), funcionario.getNome(), funcionario.getUsuario(), role);
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), new UsuarioAutenticadoResponse(funcionario.getId(), funcionario.getNome(), null, funcionario.getUsuario(), funcionario.getTelefone(), "FUNCIONARIO", administrador));
     }
 }

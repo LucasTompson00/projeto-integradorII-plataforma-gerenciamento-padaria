@@ -18,9 +18,10 @@ const pageTitles={
   "/admin/estoque":"Estoque",
   "/admin/retiradas":"Turnos de retirada",
   "/admin/notificacoes":"Notificações",
+  "/admin/funcionarios":"Gerenciamento de funcionários",
 };
 export default function AppLayout({area="cliente"}) {
-  const {pathname}=useLocation(); const navigate=useNavigate(); const {signOut}=useAuth();
+  const {pathname}=useLocation(); const navigate=useNavigate(); const {signOut,user}=useAuth();
   const tabletQuery = "(min-width: 761px) and (max-width: 1024px)";
   const [collapsed, setCollapsed] = useState(() => window.matchMedia(tabletQuery).matches);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -30,11 +31,15 @@ export default function AppLayout({area="cliente"}) {
     query.addEventListener?.("change", handleChange);
     return () => query.removeEventListener?.("change", handleChange);
   }, []);
+  const areaItems = navigationByArea[area] || navigationByArea.cliente;
+  const visibleItems = area === "admin" && !user?.administrador
+    ? areaItems.filter((item) => item.to !== "/admin/funcionarios")
+    : areaItems;
   function logout(){signOut();navigate("/login",{replace:true});}
   return <div className={["app-layout",`app-layout--${area}`,collapsed?"app-layout--collapsed":""].filter(Boolean).join(" ")}>
     <a className="app-layout__skip-link" href="#app-layout-content">Ir para o conteúdo</a>
     <Topbar areaLabel={area==="admin"?"Área administrativa":"Área do cliente"} pageTitle={pageTitles[pathname]||"Sistema de gerenciamento"} area={area} onMenuClick={()=>setMobileOpen(true)}/>
-    <Sidebar items={navigationByArea[area]||navigationByArea.cliente} collapsed={collapsed} mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} onToggleCollapsed={()=>setCollapsed(v=>!v)} onLogout={logout}/>
+    <Sidebar items={visibleItems} collapsed={collapsed} mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} onToggleCollapsed={()=>setCollapsed(v=>!v)} onLogout={logout}/>
     {mobileOpen&&<button type="button" className="app-layout__scrim" aria-label="Fechar menu" onClick={()=>setMobileOpen(false)}/>}
     <div className="app-layout__content" id="app-layout-content"><Outlet/></div>
   </div>;

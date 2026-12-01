@@ -8,12 +8,18 @@ import Notificacoes from "../pages/Notificacoes/Notificacoes";
 import AppLayout from "../components/layout/AppLayout/AppLayout";
 import { useAuth } from "../auth/useAuth";
 import { AdminCategories, AdminDashboard, AdminOrders, AdminProducts, AdminStock, AdminPickupSettings } from "../pages/Admin/AdminPages";
+import AdminEmployees from "../pages/Admin/AdminEmployees";
 
 function ProtectedRoute({ role }) {
   const { isAuthenticated, user } = useAuth();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (role && user?.tipo !== role) return <Navigate to={user?.tipo === "FUNCIONARIO" ? "/admin" : "/home"} replace />;
   return <Outlet />;
+}
+
+function AdminPrincipalRoute() {
+  const { user } = useAuth();
+  return user?.administrador ? <Outlet /> : <Navigate to="/admin" replace />;
 }
 
 function ProfileLayout() {
@@ -50,6 +56,9 @@ function AppRoutes() {
           <Route path="/admin/estoque" element={<AdminStock />} />
           <Route path="/admin/retiradas" element={<AdminPickupSettings />} />
           <Route path="/admin/notificacoes" element={<Notificacoes />} />
+          <Route element={<AdminPrincipalRoute />}>
+            <Route path="/admin/funcionarios" element={<AdminEmployees />} />
+          </Route>
         </Route>
       </Route>
 

@@ -34,6 +34,9 @@ public class Funcionario {
     @Column(name = "ativo", nullable = false)
     private Boolean ativo = true;
 
+    @Column(name = "administrador", nullable = false)
+    private Boolean administrador = false;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private OffsetDateTime criadoEm;
 
@@ -63,6 +66,8 @@ public class Funcionario {
     public void setTelefone(String telefone) { this.telefone = telefone; }
     public Boolean getAtivo() { return ativo; }
     public void setAtivo(Boolean ativo) { this.ativo = ativo; }
+    public Boolean getAdministrador() { return administrador; }
+    public void setAdministrador(Boolean administrador) { this.administrador = administrador; }
     public OffsetDateTime getCriadoEm() { return criadoEm; }
     public void setCriadoEm(OffsetDateTime criadoEm) { this.criadoEm = criadoEm; }
     public OffsetDateTime getAtualizadoEm() { return atualizadoEm; }
